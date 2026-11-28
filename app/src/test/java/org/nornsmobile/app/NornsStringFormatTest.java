@@ -3,6 +3,7 @@ package org.nornsmobile.app;
 import org.junit.Test;
 import org.luaj.vm2.Globals;
 import org.luaj.vm2.LuaError;
+import org.luaj.vm2.LuaString;
 import org.luaj.vm2.LuaValue;
 import org.luaj.vm2.lib.jse.JsePlatform;
 
@@ -354,6 +355,41 @@ public class NornsStringFormatTest {
         assertEquals("002.5", lua("('%05.1f'):format(2.5)"));
         assertEquals("  7", lua("('%3d'):format(7)"));
         assertEquals("ab", lua("string.rep('a', 1) .. ('%s'):format('b')"));
+    }
+
+    @Test
+    public void methodCallsResolveInTheCurrentGlobalsEvenWhenAnotherGlobalsCameFirst() {
+        // O LuaJ prende o metatable das strings à primeira Globals do processo. Uma Globals anterior sem a correção
+        // (outro teste, ou uma execução antiga) não pode decidir o que ('%05.1f'):format(x) faz agora.
+        Globals stock = JsePlatform.standardGlobals();
+        NornsStringFormat.bindStringMetatable(stock.get("string"));
+        assertEquals("2.5", run(stock, "return ('%05.1f'):format(2.5)").tojstring());
+
+        Globals g = globals();
+        assertEquals("002.5", run(g, "return ('%05.1f'):format(2.5)").tojstring());
+        assertEquals("  7", run(g, "return ('%3d'):format(7)").tojstring());
+    }
+
+    @Test
+    public void stringExtensionsOfTheCurrentRunAreVisibleToMethodCalls() {
+        // Muitos scripts fazem `function string.split(s, sep)` e chamam s:split(","). Da segunda execução do app em
+        // diante o metatable ainda apontava para o string da primeira, e o método sumia.
+        Globals first = globals();
+        run(first, "function string.shout(s) return s .. '!' end");
+        assertEquals("hi!", run(first, "return ('hi'):shout()").tojstring());
+
+        Globals second = globals();
+        assertEquals("hi?", run(second, "function string.ask(s) return s .. '?' end return ('hi'):ask()").tojstring());
+        assertTrue("o método da execução anterior não pode vazar", run(second, "return ('hi').shout == nil").toboolean());
+    }
+
+    @Test
+    public void installBindsTheSharedStringMetatableToTheGivenGlobals() {
+        Globals g = globals();
+        assertSame(g.get("string"), LuaString.s_metatable.get(LuaValue.INDEX));
+        Globals other = globals();
+        assertSame(other.get("string"), LuaString.s_metatable.get(LuaValue.INDEX));
+        assertNotSame(g.get("string"), LuaString.s_metatable.get(LuaValue.INDEX));
     }
 
     @Test

@@ -32,11 +32,24 @@ final class NornsStringFormat extends VarArgFunction {
     private static final String FLAGS = "-+ #0";
     private static final long SIGN_BIT = 0x8000000000000000L;
 
-    /** Troca string.format e tostring nas globais já criadas por JsePlatform. */
+    /** Troca string.format e tostring nas globais já criadas por JsePlatform e aponta o metatable das strings para elas. */
     static void install(Globals globals) {
         LuaValue string = globals.get("string");
-        if (string.istable()) string.set("format", new NornsStringFormat());
+        if (string.istable()) {
+            string.set("format", new NornsStringFormat());
+            bindStringMetatable(string);
+        }
         globals.set("tostring", new NornsToString());
+    }
+
+    /**
+     * O LuaJ cria o metatable das strings uma única vez por processo e o aponta para o `string` da primeira Globals
+     * criada (StringLib só o atribui quando ainda é nulo). Sem isto, `("%05.1f"):format(x)` e qualquer `s:minhaFuncao()`
+     * usariam o `string` de outra execução: o format corrigido sumiria quando a primeira Globals não o tivesse, e as
+     * funções que um script acrescenta a `string` não seriam achadas da segunda execução em diante.
+     */
+    static void bindStringMetatable(LuaValue string) {
+        LuaString.s_metatable = LuaValue.tableOf(new LuaValue[] {LuaValue.INDEX, string});
     }
 
     /** tostring com %.14g para números fracionários (o LuaJ usa float de 32 bits). */
