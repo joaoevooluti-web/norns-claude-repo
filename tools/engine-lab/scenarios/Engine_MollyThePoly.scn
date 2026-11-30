@@ -1,0 +1,110 @@
+# Cenario da MollyThePoly: usado pelo laboratorio (sclang) para gravar o traco OSC de referencia
+# e pelo teste do port em Lua para conferir que a mesma sequencia gera as mesmas mensagens.
+# Linhas: "scenario <nome>" | "wait <segundos>" | "<comando> <argumentos...>"; "#" abre comentario.
+# Regras para manter o traco deterministico: o release de 3 s mantem as vozes vivas durante o
+# cenario inteiro (nenhuma voz termina sozinha), e todo cenario termina com noteKillAll.
+
+scenario parametros
+amp 0.6
+chorusMix 0.4
+lfoFreq 3.5
+lfoWaveShape 2
+ringModFreq 120
+oscWaveShape 2
+pwMod 0.3
+pwModSource 1
+freqModLfo 0.2
+freqModEnv 0.1
+glide 0.15
+mainOscLevel 0.9
+subOscLevel 0.4
+subOscDetune 7
+noiseLevel 0.1
+hpFilterCutoff 30
+lpFilterType 1
+lpFilterCutoff 1800
+lpFilterResonance 0.35
+lpFilterCutoffEnvSelect 1
+lpFilterCutoffModEnv 0.5
+lpFilterCutoffModLfo 0.25
+lpFilterTracking 0.8
+lfoFade 0.5
+env1Attack 0.02
+env1Decay 0.4
+env1Sustain 0.6
+env1Release 3.0
+env2Attack 0.03
+env2Decay 0.5
+env2Sustain 0.7
+env2Release 3.0
+ampMod 0.2
+ringModFade -0.4
+ringModMix 0.3
+wait 0.2
+
+scenario notas
+noteOn 1 220.0 0.8
+wait 0.2
+noteOn 2 330.0 1.0
+wait 0.2
+noteOff 1
+wait 0.1
+noteOn 2 392.0 0.4
+wait 0.2
+noteOn 3 440.0 0.0
+wait 0.1
+noteOffAll
+wait 0.1
+noteOn 4 110.0 0.6
+wait 0.1
+noteKill 4
+wait 0.1
+noteKillAll
+wait 0.2
+
+scenario modulacao
+noteOn 10 261.63 0.7
+noteOn 11 329.63 0.7
+wait 0.2
+pitchBend 10 1.0595
+pitchBend 99 1.0595
+pitchBendAll 0.97
+pressure 11 0.4
+pressure 99 0.4
+pressureAll 0.25
+timbre 10 0.3
+timbre 99 0.3
+timbreAll 0.15
+wait 0.2
+noteOn 12 523.25 0.9
+wait 0.2
+noteKillAll
+wait 0.2
+
+scenario roubo-de-voz
+noteOn 101 100.0 0.5
+noteOn 102 110.0 0.5
+noteOn 103 120.0 0.5
+noteOn 104 130.0 0.5
+noteOn 105 140.0 0.5
+noteOn 106 150.0 0.5
+noteOn 107 160.0 0.5
+noteOn 108 170.0 0.5
+noteOn 109 180.0 0.5
+noteOn 110 190.0 0.5
+wait 0.2
+noteOn 111 200.0 0.5
+wait 0.1
+noteOff 103
+noteOff 106
+wait 0.1
+noteOn 112 210.0 0.5
+wait 0.1
+noteOn 113 220.0 0.5
+wait 0.1
+noteKill 105
+noteOff 99
+noteKill 99
+wait 0.1
+noteKillAll
+wait 0.2

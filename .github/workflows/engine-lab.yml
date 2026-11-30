@@ -2,11 +2,20 @@ name: Engine Lab (sclang)
 
 on:
   workflow_dispatch:
+    inputs:
+      engines:
+        description: 'Classes separadas por vírgula (ex.: Engine_MollyThePoly,Engine_PolySub); vazio roda todas'
+        required: false
+        default: ''
   push:
     branches: [fix/monitor-mudo-por-padrao]
     paths:
       - 'tools/engine-lab/**'
       - '.github/workflows/engine-lab.yml'
+
+concurrency:
+  group: engine-lab-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lab:
@@ -41,10 +50,15 @@ jobs:
           nohup jackd -r -d dummy -r 48000 -p 1024 > /tmp/jack.log 2>&1 &
           sleep 4; cat /tmp/jack.log
       - name: Run lab for each engine
+        env:
+          ONLY: ${{ github.event.inputs.engines }}
         run: |
           set +e
           cd tools/engine-lab
-          run() { bash run-lab.sh "$1" "$2" "$GITHUB_WORKSPACE/report/$2"; }
+          run() {
+            if [ -n "$ONLY" ] && ! echo ",$ONLY," | grep -q ",$2,"; then return; fi
+            bash run-lab.sh "$1" "$2" "$GITHUB_WORKSPACE/report/$2"
+          }
           run sources/bline Engine_Bline_Synth
           run sources/fall Engine_Autumn
           run sources/flora Engine_BandSaw
@@ -73,6 +87,21 @@ jobs:
           done
       - name: Summarize
         run: python3 tools/engine-lab/analyze.py report app/src/main/assets/scsynth/plugins | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Dump OSC traces (para o port em Lua; o download de artefatos é bloqueado no desenvolvimento)
+        run: |
+          for e in Engine_MollyThePoly Engine_PolySub Engine_Passersby; do
+            f="report/$e/osc.log"
+            [ -f "$f" ] || continue
+            echo "### TRACE_BEGIN $e lines=$(wc -l < "$f")"
+            cat "$f"
+            echo "### TRACE_END $e"
+            echo "### SCLANG_TAIL $e"; tail -n 12 "report/$e/sclang.log"
+          done
+      - name: Export SynthDefs (um arquivo por engine, nomes prefixados)
+        run: |
+          python3 tools/engine-lab/export_synthdefs.py --verify app/src/main/assets/scsynth/synthdefs \
+            report "$RUNNER_TEMP/synthdefs-export" \
+            Engine_MollyThePoly=molly Engine_PolySub=polysub Engine_Passersby=passersby
       - uses: actions/upload-artifact@v4
         with:
           name: engine-lab-report
