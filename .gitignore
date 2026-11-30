@@ -7,3 +7,6 @@ local.properties
 captures/
 build.log
 dist/
+
+__pycache__/
+*.pyc
