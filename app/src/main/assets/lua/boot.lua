@@ -1115,12 +1115,8 @@ local function sc_append_controls(args, controls)
   return true
 end
 
-function sc_api.new(synth_name, controls, add_action, target_id)
-  if not sc_api.is_running() or type(synth_name) ~= "string" or synth_name == "" then return false end
-  add_action = sc_valid_nonnegative_int(add_action or 0)
-  target_id = sc_valid_nonnegative_int(target_id or 0)
-  if add_action == nil or add_action > 4 or target_id == nil then return false end
-
+-- Reserva o próximo id de node livre (synths e grupos compartilham a numeração).
+function sc_api._alloc_node_id()
   local node_id = sc_next_node_id
   while sc_owned_nodes[node_id] do
     node_id = node_id + 1
@@ -1129,10 +1125,36 @@ function sc_api.new(synth_name, controls, add_action, target_id)
   end
   sc_next_node_id = node_id + 1
   if sc_next_node_id > 2147483647 then sc_next_node_id = 100000 end
+  return node_id
+end
+
+function sc_api.new(synth_name, controls, add_action, target_id)
+  if not sc_api.is_running() or type(synth_name) ~= "string" or synth_name == "" then return false end
+  add_action = sc_valid_nonnegative_int(add_action or 0)
+  target_id = sc_valid_nonnegative_int(target_id or 0)
+  if add_action == nil or add_action > 4 or target_id == nil then return false end
+
+  local node_id = sc_api._alloc_node_id()
+  if not node_id then return false end
 
   local args = {synth_name, sc_api.int(node_id), sc_api.int(add_action), sc_api.int(target_id)}
   if not sc_append_controls(args, controls) then return false end
   if not host.sc_send("/s_new", args) then return false end
+  sc_owned_nodes[node_id] = true
+  return node_id
+end
+
+-- Cria um grupo (/g_new): action 0 = início do alvo, 1 = fim, 2 = antes, 3 = depois, 4 = substitui.
+function sc_api.group_new(add_action, target_id)
+  if not sc_api.is_running() then return false end
+  add_action = sc_valid_nonnegative_int(add_action or 0)
+  target_id = sc_valid_nonnegative_int(target_id or 0)
+  if add_action == nil or add_action > 4 or target_id == nil then return false end
+  local node_id = sc_api._alloc_node_id()
+  if not node_id then return false end
+  if not host.sc_send("/g_new", {sc_api.int(node_id), sc_api.int(add_action), sc_api.int(target_id)}) then
+    return false
+  end
   sc_owned_nodes[node_id] = true
   return node_id
 end
@@ -1143,6 +1165,31 @@ function sc_api.set(node_id, controls)
   local args = {sc_api.int(node_id)}
   if not sc_append_controls(args, controls) then return false end
   return host.sc_send("/n_set", args)
+end
+
+-- /n_map: liga um controle ao bus de controle `bus`; -1 desfaz o mapeamento.
+function sc_api.map(node_id, control, bus)
+  node_id = sc_valid_node_id(node_id)
+  bus = tonumber(bus)
+  if not sc_api.is_running() or node_id == nil or type(control) ~= "string" or control == ""
+      or not bus or bus ~= math.floor(bus) or bus < -1 or bus > 2147483647 then return false end
+  return host.sc_send("/n_map", {sc_api.int(node_id), control, sc_api.int(bus)})
+end
+
+-- /n_run: liga (true) ou pausa (false) um node.
+function sc_api.run(node_id, on)
+  node_id = sc_valid_node_id(node_id)
+  if not sc_api.is_running() or node_id == nil then return false end
+  return host.sc_send("/n_run", {sc_api.int(node_id), sc_api.int(on and 1 or 0)})
+end
+
+-- /c_set: escreve um valor num bus de controle.
+function sc_api.control_set(bus, value)
+  bus = sc_valid_nonnegative_int(bus)
+  value = tonumber(value)
+  if not sc_api.is_running() or bus == nil or not value or value ~= value
+      or value == math.huge or value == -math.huge then return false end
+  return host.sc_send("/c_set", {sc_api.int(bus), value})
 end
 
 function sc_api.free(node_id)
@@ -1417,6 +1464,16 @@ local function engine_fallback()
       end
     end
     host.log("Stratum: MiRings/MiClouds nativos indisponíveis; engine desativado (MIDI quando aplicável), sem PolyPerc.", true)
+    engine_finish_load(false)
+    return
+  elseif engine._layer_spec then
+    -- Engine portada para Lua (lib/nornsmobile_engines): sem o servidor não há substituta Java.
+    if engine._layer_discard then engine._layer_discard() end
+    engine._native_state = "unavailable"
+    engine.loaded = false
+    engine._native_pending = {}
+    host.engine_load("none")
+    host.log("Engine '" .. tostring(engine.name) .. "': SynthDefs/servidor nativos indisponíveis; engine desativada, sem PolyPerc.", true)
     engine_finish_load(false)
     return
   end
@@ -1718,6 +1775,8 @@ local function engine_poll_native(generation, deadline)
       })
       if not node then engine_fallback(); return end
       engine._native_node = node
+    elseif engine._layer_spec then
+      if not (engine._layer_start and engine._layer_start()) then engine_fallback(); return end
     end
     engine._native_state = "native"
     engine._native_sync_id = nil
@@ -1726,7 +1785,12 @@ local function engine_poll_native(generation, deadline)
     engine._native_pending = {}
     for j = 1, #pending do
       local item = pending[j]
-      engine_dispatch_command(item.name, item.a, item.b)
+      if item.args then
+        -- LuaJ 3.0.1 (Lua 5.2) não tem `unpack` global: só table.unpack.
+        engine_dispatch_command(item.name, (table.unpack or unpack)(item.args, 1, item.count or #item.args))
+      else
+        engine_dispatch_command(item.name, item.a, item.b)
+      end
     end
     local kolorPending = engine._kolor_pending or {}
     engine._kolor_pending = {}
@@ -1746,6 +1810,8 @@ local function engine_poll_native(generation, deadline)
   if host.now() >= deadline then
     if engine.name == "Stratum" then
       host.log("Stratum: timeout ao inicializar MiRings/MiClouds; motor desativado sem substituição.", true)
+    elseif engine._layer_spec then
+      host.log("Engine '" .. tostring(engine.name) .. "': timeout ao carregar os SynthDefs; engine desativada.", true)
     else
       host.log("SuperCollider: timeout ao sincronizar " .. tostring(engine.name) .. "; usando fallback.", false)
     end
@@ -1757,6 +1823,7 @@ end
 
 local function engine_start_native(callback)
   local synthdef
+  engine._layer_spec = nil
   if engine.name == "none" or engine.name == "None" then
     engine._native_state = "java"
     if type(callback) == "function" then
@@ -1778,6 +1845,9 @@ local function engine_start_native(callback)
   elseif engine.name == "SimpleDelayKolor" then
     synthdef = "NornsKolorPlayer.scsyndef"
     engine._kolor_phase = 1
+  elseif engine._layer_select and engine._layer_select() then
+    -- Engine do Engine Lab portada para Lua (lib/nornsmobile_engines): um .scsyndef por engine.
+    synthdef = engine._layer_spec.synthdef
   else
     engine._native_state = "unavailable"
     engine.loaded = false
@@ -1800,6 +1870,12 @@ local function engine_start_native(callback)
       engine.loaded = false
       host.engine_load("none")
       host.log("Stratum: SynthDef/UGens nativos não carregados; saída Rings desabilitada.", true)
+    elseif engine._layer_spec then
+      engine._native_state = "unavailable"
+      engine.loaded = false
+      host.engine_load("none")
+      host.log("Engine '" .. tostring(engine.name) .. "': requer o scsynth nativo e o SynthDef "
+        .. tostring(synthdef) .. "; engine desativada, sem PolyPerc.", true)
     else
       engine._native_state = "java"
     end
@@ -1851,6 +1927,22 @@ engine_dispatch_command = function(name, ...)
   end
   local args = {...}
   local value = tonumber(args[1]) or 0
+  if engine._layer_spec then
+    -- Engine portada para Lua: durante a carga os comandos esperam com todos os argumentos.
+    if engine._native_state == "loading" then
+      engine._native_pending[#engine._native_pending + 1] = {name = name, args = args, count = select("#", ...)}
+      return true
+    elseif engine._native_state == "native" and engine._layer_instance then
+      local instance = engine._layer_instance
+      local ok, handled = pcall(instance.call, instance, name, args)
+      if not ok then
+        host.log("engine." .. tostring(name) .. ": " .. tostring(handled), true)
+        return false
+      end
+      return handled
+    end
+    return false
+  end
   if engine.name == "TestSine" and (name == "hz" or name == "amp") then
     if engine._native_state == "native" then
       if not engine._native_node then
@@ -1998,6 +2090,8 @@ function engine._reset_native()
     engine._retired_native_sync_ids[engine._kolor_phase_sync_id] = true
   end
   engine_kolor_cleanup()
+  if engine._layer_discard then engine._layer_discard() end
+  engine._layer_spec = nil
   engine._registered_commands = nil
   if engine._native_node then sc_api.free(engine._native_node) end
   engine._native_node = nil
@@ -2053,7 +2147,8 @@ function engine.load(name, cb)
   if engine.name ~= "none" and engine.name ~= "None"
       and engine.name ~= "PolyPerc" and engine.name ~= "TestSine"
       and engine.name ~= "32Harmony" and engine.name ~= "Stratum" and engine.name ~= "FM" and engine.name ~= "Pluck"
-      and engine.name ~= "SimpleDelay" and engine.name ~= "SimpleDelayKolor" then
+      and engine.name ~= "SimpleDelay" and engine.name ~= "SimpleDelayKolor"
+      and not (engine._layer_has and engine._layer_has(engine.name)) then
     engine.loaded = false
     engine._native_state = "unavailable"
     host.engine_load("none")
@@ -2162,6 +2257,14 @@ function engine.list_commands()
   return {}
 end
 -- ===================================================================== stubs (ainda não implementados)
+-- Camada de engines em Lua (lib/nornsmobile_engines): liga os ganchos engine._layer_* usados pelo ciclo de
+-- carga acima. Fica depois do último trecho que os testes fatiam; se o módulo falhar, as engines do Engine
+-- Lab ficam indisponíveis e o restante do app segue normal.
+do
+  local layer_ok, layer_err = pcall(function() require("nornsmobile_engines").attach(engine, sc_api, host) end)
+  if not layer_ok then host.log("Camada de engines em Lua indisponível: " .. tostring(layer_err), true) end
+end
+
 local function null_object(label, fields)
   local warned = false
   local obj = {available = false, connected = false}

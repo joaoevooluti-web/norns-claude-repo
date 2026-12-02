@@ -22,3 +22,11 @@ The SuperCollider class definitions used by CI to compile `NornsStratum.scsyndef
 ## Stratum compatibility fixtures
 
 CI fetches the upstream Stratum Lua script and `Engine_Stratum.sc` from `mrmattallison/stratum` at commit `8c7ca83e0b4ff8f3b20f170a68d7b782cf98ba74` for syntax and command-contract tests. The upstream repository does not include a license file; these fixtures are fetched into the CI workspace only and are not bundled in the APK. Users must obtain and import the script under its upstream terms.
+
+## Engine Lab engines (norns community engines)
+
+`tools/engine-lab/sources/` holds unmodified copies of third-party SuperCollider engine sources, each with its upstream `LICENSE` and a `SOURCE.txt` that pins the upstream commit. CI (Engine Lab) uses them to compile SynthDefs and to record the OSC traffic the original engines produce. Glut and awake-rings (KarplusRings), whose repositories carry no license, are fetched in CI at a pinned commit and are not stored in this repository.
+
+### MollyThePoly (GPL-3.0)
+
+`app/src/main/assets/scsynth/synthdefs/MollyThePoly.scsyndef` (the SynthDefs of `Engine_MollyThePoly.sc` compiled by sclang and renamed with the `molly_` prefix by `tools/engine-lab/export_synthdefs.py`) and `app/src/main/assets/lua/lib/nornsmobile_engines/molly.lua` (a Lua port of the engine's control logic) are derived from MollyThePoly by Mark Eats, https://github.com/markwheeler/molly_the_poly at commit `76cd4dc86f043546e3525c58e09eba688696172c`, licensed under the GNU General Public License version 3. The full text is in `tools/engine-lab/sources/molly-the-poly/LICENSE.md`. The corresponding source is that upstream revision together with the files above and the tools in `tools/engine-lab/`. Builds that include these files must be redistributed in compliance with GPL-3.0 (license notice and corresponding source).

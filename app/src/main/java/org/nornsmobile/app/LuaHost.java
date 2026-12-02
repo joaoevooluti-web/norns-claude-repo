@@ -537,7 +537,8 @@ final class LuaHost {
     static String javaEngineSelection(String requestedEngine) {
         if ("Stratum".equals(requestedEngine)
                 || "32Harmony".equals(requestedEngine)
-                || "SimpleDelayKolor".equals(requestedEngine)) {
+                || "SimpleDelayKolor".equals(requestedEngine)
+                || LayerEngines.contains(requestedEngine)) {
             return "none";
         }
         return requestedEngine == null || requestedEngine.length() == 0
@@ -545,13 +546,13 @@ final class LuaHost {
     }
 
     private static final java.util.regex.Pattern NATIVE_ENGINE_PATTERN = java.util.regex.Pattern.compile(
-            "engine\\.name\\s*=\\s*[\"'](Stratum|32Harmony|SimpleDelayKolor)[\"']");
+            "engine\\.name\\s*=\\s*[\"'](Stratum|32Harmony|SimpleDelayKolor" + LayerEngines.regexAlternatives() + ")[\"']");
 
     /**
      * O servidor scsynth nativo só é necessário para engines que não têm versão Java
-     * (Stratum, 32Harmony, SimpleDelayKolor). Com o servidor ativo, o mixer Java (reverb,
-     * compressor, níveis ADC/DAC/engine/monitor) é recusado, então os demais scripts
-     * permanecem no caminho Java, onde esses controles funcionam.
+     * (Stratum, 32Harmony, SimpleDelayKolor e as engines portadas para Lua, ver LayerEngines). Com o servidor
+     * ativo, o mixer Java (reverb, compressor, níveis ADC/DAC/engine/monitor) é recusado, então os demais
+     * scripts permanecem no caminho Java, onde esses controles funcionam.
      */
     static boolean scriptNeedsNativeEngine(String source) {
         return source != null && NATIVE_ENGINE_PATTERN.matcher(source).find();
@@ -559,8 +560,14 @@ final class LuaHost {
 
     private static final java.util.regex.Pattern ENGINE_NAME_PATTERN = java.util.regex.Pattern.compile(
             "engine\\.name\\s*=\\s*[\"']([^\"']+)[\"']");
-    private static final java.util.Set<String> SUPPORTED_ENGINES = new java.util.HashSet<String>(
-            java.util.Arrays.asList("PolyPerc", "Stratum", "32Harmony", "SimpleDelayKolor", "none"));
+    private static final java.util.Set<String> SUPPORTED_ENGINES = supportedEngines();
+
+    private static java.util.Set<String> supportedEngines() {
+        java.util.Set<String> names = new java.util.HashSet<String>(
+                java.util.Arrays.asList("PolyPerc", "Stratum", "32Harmony", "SimpleDelayKolor", "none"));
+        names.addAll(LayerEngines.NAMES);
+        return names;
+    }
 
     /** Nome do engine citado no script, ou null quando o script não usa engine. */
     static String scriptEngineName(String source) {

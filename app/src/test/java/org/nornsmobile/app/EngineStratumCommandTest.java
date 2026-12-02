@@ -195,6 +195,7 @@ public class EngineStratumCommandTest {
         assertEquals("none", LuaHost.javaEngineSelection("Stratum"));
         assertEquals("none", LuaHost.javaEngineSelection("32Harmony"));
         assertEquals("none", LuaHost.javaEngineSelection("SimpleDelayKolor"));
+        assertEquals("none", LuaHost.javaEngineSelection("MollyThePoly"));
         assertEquals("PolyPerc", LuaHost.javaEngineSelection("PolyPerc"));
         assertEquals("TestSine", LuaHost.javaEngineSelection("TestSine"));
         assertEquals("FM", LuaHost.javaEngineSelection("FM"));

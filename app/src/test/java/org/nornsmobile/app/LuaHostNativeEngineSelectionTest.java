@@ -17,4 +17,15 @@ public class LuaHostNativeEngineSelectionTest {
         assertFalse(LuaHost.scriptNeedsNativeEngine("print('no engine')"));
         assertFalse(LuaHost.scriptNeedsNativeEngine(null));
     }
+
+    @Test public void enginesPortedToLuaStartTheNativeServerAndStaySilentInTheJavaSynthCore() {
+        for (String name : LayerEngines.NAMES) {
+            assertTrue(name, LuaHost.scriptNeedsNativeEngine("engine.name = \"" + name + "\"\n"));
+            assertTrue(name, LuaHost.scriptNeedsNativeEngine("engine.name='" + name + "'"));
+            assertFalse(name + " seguido de outro texto nao e a mesma engine",
+                    LuaHost.scriptNeedsNativeEngine("engine.name = \"" + name + "X\""));
+            assertEquals(name, "none", LuaHost.javaEngineSelection(name));
+        }
+        assertTrue(LayerEngines.NAMES.contains("MollyThePoly"));
+    }
 }
