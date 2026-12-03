@@ -1,0 +1,71 @@
+# Cenario do PolySub (norns, sc/engines/Engine_PolySub.sc): usado pelo laboratorio (sclang) para gravar o
+# traco OSC de referencia e pelo teste do port em Lua para conferir que a mesma sequencia gera as mesmas
+# mensagens. Linhas: "scenario <nome>" | "wait <segundos>" | "<comando> <argumentos...>"; "#" abre comentario.
+#
+# Regras para manter o traco deterministico: o release de 10 s mantem as vozes vivas durante o cenario inteiro
+# (nenhuma voz termina sozinha, entao o sclang nao recebe /n_end), e nenhum comando usa um id de voz que nao
+# existe (o original falha com nil.set nesse caso).
+#
+# Os comandos de parametro (level, shape, ...) escrevem direto na memoria compartilhada do servidor
+# (Bus.setSynchronous): nao geram OSC no laboratorio. O efeito aparece nos valores que as vozes criadas
+# depois leem (getSynchronous) e passam no /s_new.
+
+scenario parametros
+ampRel 10.0
+level 0.3
+shape 0.4
+timbre 0.6
+sub 0.5
+noise 0.1
+cut 6.0
+ampAtk 0.02
+ampDec 0.2
+ampSus 0.8
+ampCurve -2.0
+cutAtk 0.1
+cutDec 0.3
+cutSus 0.5
+cutRel 2.0
+cutCurve -1.5
+cutEnvAmt 0.7
+fgain 1.5
+detune 3.0
+width 0.8
+hzLag 0.2
+wait 0.2
+
+scenario vozes
+start 1 220.0
+wait 0.2
+start 2 330.0
+solo 3 440.0
+start 1 262.0
+stop 2
+level 0.15
+start 4 110.0
+solo 5 165.0
+stopAll
+start 1 523.0
+stop 1
+stopAll
+
+scenario limite
+solo 101 100.0
+solo 102 101.0
+solo 103 102.0
+solo 104 103.0
+solo 105 104.0
+solo 106 105.0
+solo 107 106.0
+solo 108 107.0
+solo 109 108.0
+solo 110 109.0
+solo 111 110.0
+solo 112 111.0
+solo 113 112.0
+solo 114 113.0
+solo 115 114.0
+solo 116 115.0
+solo 117 116.0
+solo 101 99.0
+stopAll

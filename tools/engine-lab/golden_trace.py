@@ -11,6 +11,11 @@ gerou na engine original. O formato é canônico para poder comparar as duas exe
   - os nomes dos SynthDefs perdem o prefixo da engine ("molly_voice" -> "voice");
   - /d_recv, /status e /sync somem; a mensagem de conclusão do /d_recv (Synth criado por SynthDef.play)
     vira um s_new comum;
+  - /p_new (ParGroup) vira g_new: o grupo paralelo só muda o escalonamento, não o som;
+  - /n_mapn de um canal vira n_map; /c_set com `nil` vira 0.0 (o scsynth lê o argumento ausente como zero);
+  - n_map seguidos do mesmo node saem em ordem alfabética do controle: o sclang os emite na ordem de hash do
+    Dictionary (ctlBus.keys.do) e a engine Lua escolhe a sua;
+  - Bus.setSynchronous não gera OSC (escreve na memória compartilhada) e por isso não aparece no traço;
   - os eventos ficam agrupados pela linha do cenário que os provocou.
 
 Uso:
@@ -22,7 +27,9 @@ import re
 import sys
 
 # Números de comando que o sclang usa no lugar dos endereços (scsynth/SC_Commands).
-S_NEW, N_FREE, N_RUN, N_MAP, N_SET, G_NEW, C_SET = 9, 11, 12, 14, 15, 21, 25
+S_NEW, N_FREE, N_RUN, N_MAP, N_SET, G_NEW, C_SET, N_MAPN, P_NEW = 9, 11, 12, 14, 15, 21, 25, 48, 63
+# Mensagens que o sclang envia com o endereço por extenso (Bus.set, Node.map com Bus).
+STRING_COMMANDS = {"/c_set": C_SET, "/n_mapn": N_MAPN}
 NUMBER = re.compile(r"^-?\d+(\.\d+)?(e[-+]?\d+)?$", re.IGNORECASE)
 
 
@@ -47,6 +54,8 @@ def parse_message(line):
         return parts[0], parts[1:]
     tokens = line.split(" ")
     head = number_or_text(tokens[0])
+    if isinstance(head, str):
+        head = STRING_COMMANDS.get(head)
     if not isinstance(head, int):
         return None
     return head, [number_or_text(t) for t in tokens[1:]]
@@ -80,27 +89,61 @@ class Normalizer:
         return result
 
     def event(self, command, args):
+        """Devolve a lista de eventos canônicos da mensagem (vazia quando ela não interessa)."""
         if command == S_NEW:
             name, node, action, target = args[0], args[1], args[2], args[3]
             if name.startswith(self.prefix):
                 name = name[len(self.prefix):]
             new_node = self.node(node)
             target_node = self.node(target)
-            return ["s_new", name, new_node, action, target_node, self.controls(args[4:])]
-        if command == G_NEW:
+            return [["s_new", name, new_node, action, target_node, self.controls(args[4:])]]
+        if command in (G_NEW, P_NEW):
             new_node = self.node(args[0])
-            return ["g_new", new_node, args[1], self.node(args[2])]
+            return [["g_new", new_node, args[1], self.node(args[2])]]
         if command == N_SET:
-            return ["n_set", self.node(args[0]), self.controls(args[1:])]
+            return [["n_set", self.node(args[0]), self.controls(args[1:])]]
         if command == N_MAP:
-            return ["n_map", self.node(args[0]), args[1], self.bus(args[2])]
+            return [["n_map", self.node(args[0]), args[1], self.bus(args[2])]]
+        if command == N_MAPN:
+            node, rest = self.node(args[0]), args[1:]
+            events = []
+            for i in range(0, len(rest) - 2, 3):
+                if rest[i + 2] != 1:
+                    raise SystemExit("/n_mapn com mais de um canal não é suportado: %s" % (args,))
+                events.append(["n_map", node, rest[i], self.bus(rest[i + 1])])
+            return events
         if command == N_RUN:
-            return ["n_run", self.node(args[0]), args[1]]
+            return [["n_run", self.node(args[0]), args[1]]]
         if command == N_FREE:
-            return ["n_free", self.node(args[0])]
+            return [["n_free", self.node(args[0])]]
         if command == C_SET:
-            return ["c_set", self.bus(args[0]), args[1]]
-        return None
+            events = []
+            for i in range(0, len(args) - 1, 2):
+                value = 0.0 if args[i + 1] == "nil" else args[i + 1]
+                events.append(["c_set", self.bus(args[i]), value])
+            return events
+        return []
+
+
+def sort_map_runs(events):
+    """Põe em ordem alfabética os n_map consecutivos do mesmo node (ver o docstring do módulo)."""
+    out, run = [], []
+
+    def flush():
+        out.extend(sorted(run, key=lambda e: (e[1], e[2], e[3])))
+        del run[:]
+
+    for event in events:
+        if event[0] == "n_map" and (not run or run[0][1] == event[1]):
+            run.append(event)
+            continue
+        flush()
+        if event[0] == "n_map":
+            run.append(event)
+        else:
+            out.append(event)
+    flush()
+    return out
 
 
 def convert(osc_lines, scenario_lines, engine, prefix, bus_controls):
@@ -135,16 +178,17 @@ def convert(osc_lines, scenario_lines, engine, prefix, bus_controls):
         if message is None:
             continue
         command, args = message
-        if section == "load" and not root_seen and command == G_NEW:
+        if section == "load" and not root_seen and command in (G_NEW, P_NEW):
             norm.node(args[2])  # o alvo do primeiro grupo é o xg: vira n1
             root_seen = True
-        event = norm.event(command, args)
-        if event is None:
-            continue
+        events = norm.event(command, args)
         if section == "load":
-            load.append(event)
+            load.extend(events)
         else:
-            current["events"].append(event)
+            current["events"].extend(events)
+    load = sort_map_runs(load)
+    for step in steps:
+        step["events"] = sort_map_runs(step["events"])
     expected = [l for l in scenario_lines if l and not l.startswith("#") and not l.startswith("wait ")
                 and not l.startswith("scenario ")]
     got = [s["line"] for s in steps]

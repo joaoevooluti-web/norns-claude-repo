@@ -17,7 +17,7 @@
 --   backend.run(node, ligado)                      -> bool                    (/n_run)
 --   backend.free(node)                             -> bool                    (/n_free)
 --   backend.forget(node)                           -- esquece um node que terminou sozinho (doneAction)
---   backend.control_set(bus, valor)                -> bool                    (/c_set)
+--   backend.control_set(bus, valor, sincrono)      -> bool                    (/c_set)
 --   backend.now()                                  -> segundos
 --   backend.log(texto)
 
@@ -135,7 +135,10 @@ function Runtime:map(node, control, bus) return self.backend.map(node, control, 
 
 function Runtime:run(node, on) return self.backend.run(node, on) end
 
-function Runtime:control_set(bus, value) return self.backend.control_set(bus, value) end
+-- Escreve um valor num bus de controle. `sync` marca a escrita que o sclang faz com Bus.setSynchronous
+-- (memoria compartilhada, sem OSC): no app e um /c_set como outro qualquer, mas o gravador dos testes a
+-- distingue das escritas que o original faz por OSC (Bus.set), as unicas que o traco dourado contem.
+function Runtime:control_set(bus, value, sync) return self.backend.control_set(bus, value, sync) end
 
 -- Libera um node agora.
 function Runtime:free(node)
@@ -323,7 +326,7 @@ local function app_backend(sc, host)
     run = function(node, on) return sc.run(node, on) end,
     free = function(node) return sc.free(node) end,
     forget = function(node) sc._forget_auto_freed(node) end,
-    control_set = function(bus, value) return sc.control_set(bus, value) end,
+    control_set = function(bus, value) return sc.control_set(bus, value) end,  -- o app ignora o marcador `sync`
     now = function() return host.now() end,
     log = function(text) host.log(tostring(text), false) end,
   }

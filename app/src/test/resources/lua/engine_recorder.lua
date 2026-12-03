@@ -9,7 +9,8 @@ local unpack = table.unpack or unpack
 -- ---------------------------------------------------------------------------------------- gravador
 -- Eventos brutos: {"g_new", node, action, target}, {"s_new", def, node, action, target, controles},
 -- {"n_set", node, controles}, {"n_map", node, controle, bus}, {"n_run", node, flag}, {"n_free", node},
--- {"c_set", bus, valor}.
+-- {"c_set", bus, valor, sincrono}. O quarto campo do c_set marca a escrita que, no sclang, e um
+-- Bus.setSynchronous (memoria compartilhada, sem OSC): o dourado nao a contem, entao o normalizador a pula.
 function M.new()
   local rec = {time = 0, events = {}, forgotten = {}, logs = {}, defs_of = {}, live = {}, next_node = 100000}
   local backend = {}
@@ -60,8 +61,8 @@ function M.new()
 
   function backend.forget(node) rec.forgotten[#rec.forgotten + 1] = node end
 
-  function backend.control_set(bus, value)
-    add({"c_set", bus, value})
+  function backend.control_set(bus, value, sync)
+    add({"c_set", bus, value, sync and true or false})
     return true
   end
 
@@ -135,10 +136,39 @@ function M.normalizer(opts)
     error("evento desconhecido: " .. tostring(op))
   end
 
+  -- Mesma regra do golden_trace.py: n_map seguidos do mesmo node em ordem alfabetica do controle (o sclang os
+  -- emite na ordem de hash do Dictionary; a engine Lua escolhe a sua).
+  local function sort_map_runs(events)
+    local out, run = {}, {}
+    local function flush()
+      table.sort(run, function(a, b)
+        if a[2] ~= b[2] then return a[2] < b[2] end
+        if a[3] ~= b[3] then return a[3] < b[3] end
+        return a[4] < b[4]
+      end)
+      for i = 1, #run do out[#out + 1] = run[i] end
+      run = {}
+    end
+    for i = 1, #events do
+      local event = events[i]
+      if event[1] == "n_map" and (#run == 0 or run[1][2] == event[2]) then
+        run[#run + 1] = event
+      else
+        flush()
+        if event[1] == "n_map" then run[1] = event else out[#out + 1] = event end
+      end
+    end
+    flush()
+    return out
+  end
+
   function n:convert_all(events, first, last)
     local out = {}
-    for i = first or 1, last or #events do out[#out + 1] = n:convert(events[i]) end
-    return out
+    for i = first or 1, last or #events do
+      local event = events[i]
+      if not (event[1] == "c_set" and event[4]) then out[#out + 1] = n:convert(event) end
+    end
+    return sort_map_runs(out)
   end
 
   return n
