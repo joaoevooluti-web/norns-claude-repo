@@ -132,6 +132,26 @@ public class EngineLayerLifecycleTest {
                 + "assert(engine._layer_instance ~= nil and engine._layer_spec.name == 'MollyThePoly')");
     }
 
+    @Test public void polySubLoadsThroughTheProductionLifecycleAndPlaysAVoiceWithMappedControls() throws Exception {
+        run("polysub-lifecycle",
+                "local commands\n"
+                + "assert(engine.load('PolySub', function(list) commands = list end) == true)\n"
+                + "assert(loaded_synthdef == 'PolySub.scsyndef', tostring(loaded_synthdef))\n"
+                + "complete_load()\n"
+                + "assert(engine._native_state == 'native' and selected_engine == 'none')\n"
+                + "assert(osc_paths() == '/sync /g_new /g_new' .. string.rep(' /c_set', 21), osc_paths())\n"
+                + "assert(commands ~= nil and #commands == 25 and commands[1] == 'start' and commands[4] == 'stopAll')\n"
+                + "assert(engine.start(1, 220) == true)\n"
+                + "local voice = sent('/s_new')[1]\n"
+                + "assert(voice.args[1] == 'polysub_polySub' and control(voice, 'hz') == 220 and control(voice, 'out') == 0)\n"
+                + "assert(#sent('/n_map') == 21, #sent('/n_map'))\n"
+                + "local before = #osc\n"
+                + "assert(engine.cut(5.5) == true)\n"
+                + "assert(#osc == before + 1 and osc[#osc].path == '/c_set' and osc[#osc].args[2] == 5.5, osc_paths())\n"
+                + "assert(engine.stop(1) == true and osc[#osc].path == '/n_set')\n"
+                + "assert(engine.stopAll() == true and osc[#osc].path == '/n_set' and osc[#osc].args[2] == 'gate')");
+    }
+
     @Test public void commandsQueuedDuringTheLoadAreReplayedInOrderWithAllTheirArguments() throws Exception {
         run("load-pending",
                 "assert(engine.load('MollyThePoly', function() end) == true)\n"

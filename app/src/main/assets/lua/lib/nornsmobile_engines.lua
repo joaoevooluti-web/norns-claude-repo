@@ -29,6 +29,7 @@ local unpack = unpack or table.unpack
 -- os mesmos nomes constam das listas do LuaHost.java.
 M.MODULES = {
   MollyThePoly = "nornsmobile_engines/molly",
+  PolySub = "nornsmobile_engines/polysub",
 }
 
 -- O servidor tem 1024 canais de audio e 16384 de controle. Os buses privados do Softcut ficam em 3..31;
