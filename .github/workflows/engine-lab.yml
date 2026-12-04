@@ -35,7 +35,20 @@ jobs:
           echo "NORNS_DIR=$RUNNER_TEMP/norns" >> "$GITHUB_ENV"
           # Cópias exatas da licença e da fonte do PolySub (tools/engine-lab/sources/norns): vão para o log em base64
           # e são decodificadas localmente, como os SynthDefs, porque o download de artefatos é bloqueado.
-          for f in LICENSE sc/engines/Engine_PolySub.sc; do
+          # A licença do norns não se chama LICENSE nesta revisão: lista o topo do repositório, os nomes de
+          # qualquer arquivo de licença até 4 níveis e as menções à licença no README; só os arquivos de licença
+          # do topo (e a fonte do PolySub) vão em base64.
+          echo "### NORNS_LS"
+          ls -la "$RUNNER_TEMP/norns"
+          echo "### NORNS_LS_END"
+          echo "### NORNS_LICENSE_NAMES"
+          (cd "$RUNNER_TEMP/norns" && find . -maxdepth 4 -type f \( -iname 'licen[sc]e*' -o -iname 'copying*' \) | sort)
+          echo "### NORNS_LICENSE_NAMES_END"
+          echo "### NORNS_README_LICENSE"
+          grep -n -i 'licen' "$RUNNER_TEMP/norns/README.md" || true
+          echo "### NORNS_README_LICENSE_END"
+          top=$(cd "$RUNNER_TEMP/norns" && find . -maxdepth 1 -type f \( -iname 'licen[sc]e*' -o -iname 'copying*' \) | sed 's|^\./||' | sort)
+          for f in $top sc/engines/Engine_PolySub.sc; do
             echo "### NORNS_FILE $f sha256=$(sha256sum "$RUNNER_TEMP/norns/$f" | cut -d' ' -f1)"
             base64 -w0 "$RUNNER_TEMP/norns/$f"; echo
             echo "### NORNS_FILE_END"
