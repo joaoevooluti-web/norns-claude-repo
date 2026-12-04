@@ -178,8 +178,9 @@ def convert(osc_lines, scenario_lines, engine, prefix, bus_controls):
         if message is None:
             continue
         command, args = message
-        if section == "load" and not root_seen and command in (G_NEW, P_NEW):
-            norm.node(args[2])  # o alvo do primeiro grupo é o xg: vira n1
+        if section == "load" and not root_seen and command in (G_NEW, P_NEW, S_NEW):
+            # O alvo do primeiro node criado na carga é o grupo da engine (xg): vira n1.
+            norm.node(args[3] if command == S_NEW else args[2])
             root_seen = True
         events = norm.event(command, args)
         if section == "load":

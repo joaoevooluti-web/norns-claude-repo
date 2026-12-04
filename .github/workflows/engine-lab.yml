@@ -33,6 +33,13 @@ jobs:
           git clone https://github.com/monome/norns "$RUNNER_TEMP/norns"
           git -C "$RUNNER_TEMP/norns" checkout 227aa0442181e3eab3fc189ee6b5342648ce7300
           echo "NORNS_DIR=$RUNNER_TEMP/norns" >> "$GITHUB_ENV"
+          # Cópias exatas da licença e da fonte do PolySub (tools/engine-lab/sources/norns): vão para o log em base64
+          # e são decodificadas localmente, como os SynthDefs, porque o download de artefatos é bloqueado.
+          for f in LICENSE sc/engines/Engine_PolySub.sc; do
+            echo "### NORNS_FILE $f sha256=$(sha256sum "$RUNNER_TEMP/norns/$f" | cut -d' ' -f1)"
+            base64 -w0 "$RUNNER_TEMP/norns/$f"; echo
+            echo "### NORNS_FILE_END"
+          done
       - name: Fetch engines whose repos carry no license (not vendored; pinned)
         run: |
           # Estes repositórios não têm arquivo de licença, então o código não é copiado para cá:

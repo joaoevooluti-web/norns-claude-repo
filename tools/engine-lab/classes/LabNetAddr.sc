@@ -1,5 +1,5 @@
 // Intercepta tudo que o sclang envia ao scsynth: registra o texto das mensagens e
-// grava cada SynthDef (/d_recv) como .scsyndef. Usado só pelo laboratório de engines.
+// grava cada SynthDef (/d_recv ou /d_load) como .scsyndef. Usado só pelo laboratório de engines.
 LabNetAddr : NetAddr {
 	classvar <logFile, <outDir;
 
@@ -23,6 +23,12 @@ LabNetAddr : NetAddr {
 			var f = File(outDir +/+ "synthdefs" +/+ name ++ ".scsyndef", "wb");
 			f.write(bytes);
 			f.close;
+		});
+		// SynthDef grande demais para /d_recv: o sclang grava o arquivo em synthDefDir e manda /d_load.
+		if(msg[0].asString == "/d_load", {
+			var path = msg[1].asString;
+			var dest = outDir +/+ "synthdefs" +/+ (PathName(path).fileNameWithoutExtension ++ ".scsyndef");
+			("cp '" ++ path ++ "' '" ++ dest ++ "'").systemCmd;
 		});
 		parts = msg.collect({ arg e;
 			if(e.isKindOf(Int8Array), { "<blob " ++ e.size ++ ">" }, { e.asString });

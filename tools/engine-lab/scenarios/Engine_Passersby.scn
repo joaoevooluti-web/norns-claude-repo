@@ -1,0 +1,76 @@
+# Cenario do Passersby (markwheeler/passersby, Engine_Passersby.sc): usado pelo laboratorio (sclang) para gravar o
+# traco OSC de referencia e pelo teste do port em Lua para conferir que a mesma sequencia gera as mesmas
+# mensagens. Linhas: "scenario <nome>" | "wait <segundos>" | "<comando> <argumentos...>"; "#" abre comentario.
+#
+# A engine e monofonica: uma unica voz (synthVoice), com uma pilha de notas (noteList) que decide quando o gate
+# fecha e quando a voz volta para a nota anterior. Depois que a ultima nota solta, uma rotina pausa a voz
+# (n_run 0) 8,01 s depois; o cenario inteiro dura bem menos que isso, entao essa pausa nao aparece aqui (e os
+# eventos durante um "wait" nao entram no dourado de qualquer forma): o teste do port a cobre a parte.
+#
+# Todos os comandos da engine aparecem pelo menos uma vez, para que cada controle enviado seja conferido contra
+# o SynthDef empacotado.
+
+scenario parametros
+glide 0.1
+waveShape 0.4
+waveFolds 0.5
+fm1Ratio 0.5
+fm2Ratio 2.5
+fm1Amount 0.3
+fm2Amount 0.2
+envType 1
+attack 0.1
+peak 5000.0
+decay 2.0
+amp 0.8
+reverbMix 0.3
+lfoShape 1
+lfoFreq 2.0
+lfoToFreqAmount 0.1
+lfoToWaveShapeAmount 0.2
+lfoToWaveFoldsAmount 0.3
+lfoToFm1Amount 0.1
+lfoToFm2Amount 0.2
+lfoToAttackAmount 0.1
+lfoToPeakAmount 0.2
+lfoToDecayAmount 0.1
+lfoToReverbMixAmount 0.1
+drift 0.2
+timbreAll 0.3
+pressureAll 0.4
+pitchBendAll 1.01
+wait 0.2
+
+scenario pilha
+# Tres notas seguradas; soltar a ativa volta para a anterior sem fechar o gate (so troca o freq).
+noteOn 1 220.0 0.7
+noteOn 2 330.0 0.9
+noteOn 3 440.0 0.5
+noteOff 3
+# Soltar uma nota que nao e a ativa so a tira da pilha.
+noteOff 1
+# Soltar a ultima fecha o gate.
+noteOff 2
+wait 0.2
+# noteKill fecha o gate e o killGate (o envelope de corte rapido).
+noteOn 4 110.0 0.6
+pitchBend 4 1.05
+pressure 4 0.6
+timbre 4 0.2
+noteKill 4
+noteOn 5 261.0 0.8
+noteOn 6 523.0 0.8
+noteKill 5
+noteKillAll
+# noteKill de uma nota ativa com outra ainda segurada volta para ela.
+noteOn 7 330.0 0.7
+noteOn 8 440.0 0.7
+noteKill 8
+noteOffAll
+# A mesma id tocada de novo substitui a anterior na pilha.
+noteOn 9 200.0 0.5
+noteOn 9 250.0 0.6
+noteOff 9
+# Ids desconhecidas nao fazem nada.
+noteOff 99
+noteKill 99
