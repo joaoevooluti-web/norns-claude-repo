@@ -1,5 +1,6 @@
 -- PolySub (monome/norns, sc/engines/Engine_PolySub.sc, GPL-3.0): port Lua para o scsynth nativo.
--- Original: https://github.com/monome/norns/blob/main/sc/engines/Engine_PolySub.sc
+-- Original: https://github.com/monome/norns, revisao 227aa0442181e3eab3fc189ee6b5342648ce7300
+-- (fonte e licenca em tools/engine-lab/sources/norns)
 --
 -- O SynthDef (polySub) sai do Engine Lab e fica em PolySub.scsyndef com o prefixo "polysub_". Este modulo refaz
 -- o que o alloc/addCommand da classe faz: um grupo de vozes, 21 buses de controle (um por parametro do

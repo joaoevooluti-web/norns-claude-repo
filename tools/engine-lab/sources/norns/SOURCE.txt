@@ -1,0 +1,2 @@
+repo https://github.com/monome/norns
+commit 227aa0442181e3eab3fc189ee6b5342648ce7300
