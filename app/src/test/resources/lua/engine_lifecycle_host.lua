@@ -4,7 +4,7 @@
 --
 -- Nao define `unpack`: o LuaJ do app (Lua 5.2) so tem table.unpack, e o boot.lua tem de funcionar assim.
 
-tasks = {}           -- tarefas agendadas por sched_add (o polling do /synced)
+tasks = {}           -- entradas {t =, fn =} agendadas por sched_add (o polling do /synced e os temporizadores)
 replies = {}         -- respostas OSC que o "servidor" entrega a host.sc_poll_reply
 osc = {}             -- mensagens enviadas ao servidor: {path = , args = {...}} (inteiros OSC viram numeros)
 sync_ids = {}        -- ids dos /sync enviados
@@ -17,7 +17,23 @@ server_running = true
 synthdef_ok = true
 fail_paths = {}      -- fail_paths["/g_new"] = true faz host.sc_send recusar essa mensagem
 
-sched_add = function(_, fn) tasks[#tasks + 1] = fn end
+-- Um agendamento ate 0,5 s adiante (o polling do /synced pede "agora + 0,01 s") e "ansioso": qualquer tick() o
+-- executa, como o stub antigo que rodava tudo. Os mais longos (a pausa de 8,01 s do Passersby) so vencem quando
+-- `clock` os alcanca.
+sched_add = function(t, fn)
+  local entry = {t = t, fn = fn, eager = (t - clock) <= 0.5}
+  tasks[#tasks + 1] = entry
+  return entry
+end
+sched_remove = function(entry)
+  for i = #tasks, 1, -1 do
+    if tasks[i] == entry then
+      table.remove(tasks, i)
+      return true
+    end
+  end
+  return false
+end
 engine_kolor_cleanup = function() end
 softcut = {_engine_cut_level = 0}
 audio = {level_eng_cut = function() return true end}
@@ -50,12 +66,22 @@ host = {
   end,
 }
 
--- Executa uma vez cada tarefa agendada ate agora (o polling se reagenda sozinho).
+-- Executa uma vez cada tarefa vencida (o polling se reagenda sozinho); veja sched_add.
 function tick()
-  local batch = tasks
-  tasks = {}
-  for i = 1, #batch do batch[i]() end
+  local batch, later = {}, {}
+  for i = 1, #tasks do
+    local entry = tasks[i]
+    if entry.eager or entry.t <= clock then batch[#batch + 1] = entry else later[#later + 1] = entry end
+  end
+  tasks = later
+  for i = 1, #batch do batch[i].fn() end
   return #batch
+end
+
+-- Avanca o relogio do host e roda o que venceu.
+function advance(seconds)
+  clock = clock + seconds
+  return tick()
 end
 
 -- O servidor confirma o SynthDef (/done) e o ultimo /sync; roda o polling.

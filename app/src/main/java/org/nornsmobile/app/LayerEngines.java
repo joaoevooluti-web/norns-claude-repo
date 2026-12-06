@@ -16,7 +16,8 @@ import java.util.regex.Pattern;
 final class LayerEngines {
     static final List<String> NAMES = Collections.unmodifiableList(Arrays.asList(
             "MollyThePoly",
-            "PolySub"));
+            "PolySub",
+            "Passersby"));
 
     private LayerEngines() {}
 

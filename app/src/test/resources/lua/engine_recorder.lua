@@ -8,11 +8,11 @@ local unpack = table.unpack or unpack
 
 -- ---------------------------------------------------------------------------------------- gravador
 -- Eventos brutos: {"g_new", node, action, target}, {"s_new", def, node, action, target, controles},
--- {"n_set", node, controles}, {"n_map", node, controle, bus}, {"n_run", node, flag}, {"n_free", node},
+-- {"n_set", node, controles}, {"n_map", node, controle, bus}, {"n_run", node, 1|0}, {"n_free", node},
 -- {"c_set", bus, valor, sincrono}. O quarto campo do c_set marca a escrita que, no sclang, e um
 -- Bus.setSynchronous (memoria compartilhada, sem OSC): o dourado nao a contem, entao o normalizador a pula.
 function M.new()
-  local rec = {time = 0, events = {}, forgotten = {}, logs = {}, defs_of = {}, live = {}, next_node = 100000}
+  local rec = {time = 0, events = {}, forgotten = {}, logs = {}, defs_of = {}, live = {}, timers = {}, next_node = 100000}
   local backend = {}
 
   local function add(event) rec.events[#rec.events + 1] = event end
@@ -48,8 +48,9 @@ function M.new()
     return true
   end
 
+  -- Como o sc_api.run do app: o argumento e booleano (0 seria "verdadeiro" em Lua) e o fio leva 1 ou 0.
   function backend.run(node, on)
-    add({"n_run", node, on})
+    add({"n_run", node, on and 1 or 0})
     return true
   end
 
@@ -68,10 +69,42 @@ function M.new()
 
   function backend.now() return rec.time end
 
+  -- Agendador: rec.timers guarda as entradas pendentes {at =, delay =, fn =}; rec:advance as dispara em ordem.
+  function backend.after(seconds, fn)
+    local entry = {at = rec.time + seconds, delay = seconds, fn = fn}
+    rec.timers[#rec.timers + 1] = entry
+    return entry
+  end
+
+  function backend.cancel(entry)
+    for i = #rec.timers, 1, -1 do
+      if rec.timers[i] == entry then
+        table.remove(rec.timers, i)
+        return true
+      end
+    end
+    return false
+  end
+
   function backend.log(text) rec.logs[#rec.logs + 1] = text end
 
   rec.backend = backend
-  function rec:advance(seconds) self.time = self.time + seconds end
+  -- Avanca o relogio: os temporizadores que vencem no caminho disparam em ordem, com o relogio no instante deles.
+  function rec:advance(seconds)
+    local target = self.time + seconds
+    while true do
+      local first, index
+      for i = 1, #self.timers do
+        local entry = self.timers[i]
+        if entry.at <= target and (first == nil or entry.at < first.at) then first, index = entry, i end
+      end
+      if first == nil then break end
+      table.remove(self.timers, index)
+      if first.at > self.time then self.time = first.at end
+      first.fn()
+    end
+    self.time = target
+  end
   return rec
 end
 

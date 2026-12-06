@@ -2261,7 +2261,9 @@ end
 -- carga acima. Fica depois do último trecho que os testes fatiam; se o módulo falhar, as engines do Engine
 -- Lab ficam indisponíveis e o restante do app segue normal.
 do
-  local layer_ok, layer_err = pcall(function() require("nornsmobile_engines").attach(engine, sc_api, host) end)
+  local layer_ok, layer_err = pcall(function()
+    require("nornsmobile_engines").attach(engine, sc_api, host, {add = sched_add, remove = sched_remove})
+  end)
   if not layer_ok then host.log("Camada de engines em Lua indisponível: " .. tostring(layer_err), true) end
 end
 

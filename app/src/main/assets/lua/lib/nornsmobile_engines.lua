@@ -19,7 +19,12 @@
 --   backend.forget(node)                           -- esquece um node que terminou sozinho (doneAction)
 --   backend.control_set(bus, valor, sincrono)      -> bool                    (/c_set)
 --   backend.now()                                  -> segundos
+--   backend.after(segundos, funcao)                -> entrada | false         (agenda uma chamada unica)
+--   backend.cancel(entrada)                        -> bool                    (desfaz o agendamento)
 --   backend.log(texto)
+--
+-- after/cancel sao opcionais: sem eles Runtime:after devolve false e a engine segue sem o que dependia do tempo
+-- (hoje, so a pausa do Passersby).
 
 local M = {}
 
@@ -30,6 +35,7 @@ local unpack = unpack or table.unpack
 M.MODULES = {
   MollyThePoly = "nornsmobile_engines/molly",
   PolySub = "nornsmobile_engines/polysub",
+  Passersby = "nornsmobile_engines/passersby",
 }
 
 -- O servidor tem 1024 canais de audio e 16384 de controle. Os buses privados do Softcut ficam em 3..31;
@@ -83,6 +89,7 @@ function M.runtime(backend)
     root = nil,
     nodes = {},
     graveyard = {},
+    timers = {},
     audio_next = M.FIRST_AUDIO_BUS,
     control_next = M.FIRST_CONTROL_BUS,
   }, Runtime)
@@ -171,6 +178,34 @@ function Runtime:sweep()
   self.graveyard = keep
 end
 
+-- Agenda `callback` para daqui a `seconds` (relogio do backend), uma unica vez. Devolve um identificador para
+-- Runtime:cancel, ou false quando o backend nao agenda. Um temporizador cancelado nunca dispara, nem mesmo
+-- quando o backend ja o tinha tirado da fila no mesmo ciclo (como o Routine.stop do sclang); close() cancela
+-- todos os que restam.
+function Runtime:after(seconds, callback)
+  if type(self.backend.after) ~= "function" or not finite(seconds) then return false end
+  local timer = {cancelled = false, done = false}
+  local entry = self.backend.after(math.max(0, seconds), function()
+    if timer.cancelled then return end
+    timer.done = true
+    self.timers[timer] = nil
+    callback()
+  end)
+  if not entry then return false end
+  timer.entry = entry
+  self.timers[timer] = true
+  return timer
+end
+
+-- true quando desfez um temporizador pendente; false para nil, um que ja disparou ou um ja cancelado.
+function Runtime:cancel(timer)
+  if not timer or timer.cancelled or timer.done then return false end
+  timer.cancelled = true
+  self.timers[timer] = nil
+  if type(self.backend.cancel) == "function" then self.backend.cancel(timer.entry) end
+  return true
+end
+
 local function allocate(self, field, limit, channels, label)
   channels = channels or 1
   local first = self[field]
@@ -185,6 +220,9 @@ function Runtime:control_bus(channels) return allocate(self, "control_next", M.C
 
 -- Libera o grupo raiz (e com ele todos os nodes da engine) e esquece o que o app registrou.
 function Runtime:close()
+  local pending = {}
+  for timer in pairs(self.timers) do pending[#pending + 1] = timer end
+  for i = 1, #pending do self:cancel(pending[i]) end
   if self.root then self.backend.free(self.root) end
   for node in pairs(self.nodes) do self.backend.forget(node) end
   self.nodes = {}
@@ -317,9 +355,10 @@ function Instance:free()
 end
 
 -- ---------------------------------------------------------------------------------------- boot.lua
--- Backend sobre o sc_api do app (OSC genérico do host) e o relógio do host.
-local function app_backend(sc, host)
-  return {
+-- Backend sobre o sc_api do app (OSC genérico do host) e o relógio do host. `timers` ({add=, remove=}, o agendador
+-- do boot.lua) e opcional: sem ele a engine nao agenda nada.
+local function app_backend(sc, host, timers)
+  local backend = {
     group = function(action, target) return sc.group_new(action, target) end,
     synth = function(def, controls, action, target) return sc.new(def, controls, action, target) end,
     set = function(node, controls) return sc.set(node, controls) end,
@@ -331,6 +370,11 @@ local function app_backend(sc, host)
     now = function() return host.now() end,
     log = function(text) host.log(tostring(text), false) end,
   }
+  if timers then
+    backend.after = function(seconds, callback) return timers.add(host.now() + seconds, callback) end
+    backend.cancel = function(entry) return timers.remove(entry) end
+  end
+  return backend
 end
 M.app_backend = app_backend
 
@@ -339,8 +383,9 @@ M.app_backend = app_backend
 --   engine._layer_select()    escolhe a engine de engine.name    (engine_start_native)
 --   engine._layer_start()     cria a instancia depois do /synced (engine_poll_native)
 --   engine._layer_discard()   libera a instancia                 (reset e fallback)
--- Sem esta chamada os ganchos ficam nil e o boot.lua se comporta como antes.
-function M.attach(engine, sc, host)
+-- Sem esta chamada os ganchos ficam nil e o boot.lua se comporta como antes. `timers` e o agendador do boot.lua
+-- ({add = sched_add, remove = sched_remove}); veja app_backend.
+function M.attach(engine, sc, host, timers)
   function engine._layer_has(name) return M.has(name) end
 
   function engine._layer_select()
@@ -361,7 +406,7 @@ function M.attach(engine, sc, host)
   function engine._layer_start()
     local spec = engine._layer_spec
     if not spec then return false end
-    local instance, why = M.start(spec, app_backend(sc, host))
+    local instance, why = M.start(spec, app_backend(sc, host, timers))
     if not instance then
       host.log("Engine '" .. tostring(engine.name) .. "': " .. tostring(why), true)
       return false

@@ -152,6 +152,53 @@ public class EngineLayerLifecycleTest {
                 + "assert(engine.stopAll() == true and osc[#osc].path == '/n_set' and osc[#osc].args[2] == 'gate')");
     }
 
+    @Test public void passersbyLoadsThroughTheProductionLifecycleAndItsPauseRunsOnTheHostScheduler() throws Exception {
+        run("passersby-lifecycle",
+                "local commands\n"
+                + "assert(engine.load('Passersby', function(list) commands = list end) == true)\n"
+                + "assert(loaded_synthdef == 'Passersby.scsyndef', tostring(loaded_synthdef))\n"
+                + "complete_load()\n"
+                + "assert(engine._native_state == 'native' and selected_engine == 'none')\n"
+                + "assert(osc_paths() == '/sync /g_new /s_new /s_new /n_run /s_new', osc_paths())\n"
+                + "assert(commands ~= nil and #commands == 36 and commands[1] == 'noteOn' and commands[36] == 'drift')\n"
+                + "local voice = sent('/s_new')[2]\n"
+                + "assert(voice.args[1] == 'passersby_synthVoice')\n"
+                + "local before = #osc\n"
+                + "assert(engine.noteOn(1, 220, 0.7) == true)\n"
+                + "assert(#osc == before + 2 and osc[before + 1].path == '/n_run' and osc[before + 1].args[2] == 1\n"
+                + "  and osc[before + 2].path == '/n_set', osc_paths())\n"
+                + "assert(engine.noteOff(1) == true)\n"
+                + "assert(osc[#osc].path == '/n_set' and osc[#osc].args[2] == 'gate' and osc[#osc].args[3] == 0, osc_paths())\n"
+                + "-- a pausa e um temporizador do agendador do host: so vence 8,01 s depois do gate 0\n"
+                + "local waiting = #osc\n"
+                + "advance(8.0)\n"
+                + "assert(#osc == waiting, 'a pausa nao pode vencer antes dos 8,01 s')\n"
+                + "advance(0.02)\n"
+                + "assert(#osc == waiting + 1 and osc[#osc].path == '/n_run' and osc[#osc].args[1] == voice.args[2]\n"
+                + "  and osc[#osc].args[2] == 0, osc_paths())\n"
+                + "-- uma nota nova acorda a voz e cancela a contagem seguinte\n"
+                + "assert(engine.noteOn(2, 330, 0.5) == true and osc[#osc - 1].path == '/n_run' and osc[#osc - 1].args[2] == 1)\n"
+                + "assert(engine.noteOff(2) == true)\n"
+                + "assert(engine.noteOn(3, 440, 0.5) == true)\n"
+                + "local playing = #osc\n"
+                + "advance(30)\n"
+                + "assert(#osc == playing, 'o noteOn cancelou a pausa: nada mais vai ao servidor')\n"
+                + "for _, line in ipairs(logs) do assert(not string.find(line, 'rro'), line) end");
+    }
+
+    @Test public void resettingTheEngineDropsItsPendingPauseSoNothingTouchesTheFreedNodes() throws Exception {
+        run("passersby-reset",
+                "assert(engine.load('Passersby', function() end) == true)\n"
+                + "complete_load()\n"
+                + "assert(engine.noteOn(1, 220, 0.7) == true and engine.noteOff(1) == true)\n"
+                + "engine._reset_native()\n"
+                + "assert(osc[#osc].path == '/n_free', osc_paths())\n"
+                + "local after_reset = #osc\n"
+                + "advance(60)\n"
+                + "assert(#osc == after_reset, 'a pausa do node liberado nao pode disparar')\n"
+                + "assert(#tasks == 0, 'nenhum temporizador da camada sobra no agendador')");
+    }
+
     @Test public void commandsQueuedDuringTheLoadAreReplayedInOrderWithAllTheirArguments() throws Exception {
         run("load-pending",
                 "assert(engine.load('MollyThePoly', function() end) == true)\n"
