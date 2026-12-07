@@ -53,7 +53,13 @@ final class MonomeSerialoscBridge {
 
     private static final int SERIALOSC_PORT = 12002;
     private static final int MAX_PACKET_BYTES = 65507;
+    /** Abre o socket UDP; os testes entregam um socket que registra em qual thread o envio acontece. */
+    interface SocketOpener {
+        DatagramSocket open() throws IOException;
+    }
+
     private final Listener listener;
+    private final SocketOpener opener;
     private final Map<String, Device> bySerial = new LinkedHashMap<>();
     private final Map<Integer, Device> byId = new LinkedHashMap<>();
     private DatagramSocket socket;
@@ -64,29 +70,39 @@ final class MonomeSerialoscBridge {
     private int nextDeviceId = 1;
 
     MonomeSerialoscBridge(Listener listener) {
+        this(listener, () -> new DatagramSocket(0));
+    }
+
+    MonomeSerialoscBridge(Listener listener, SocketOpener opener) {
         this.listener = listener;
+        this.opener = opener;
     }
 
     synchronized boolean start() {
         if (running && socket != null && !socket.isClosed()) return true;
         try {
-            socket = new DatagramSocket(0);
+            socket = opener.open();
             socket.setBroadcast(true);
             localPort = socket.getLocalPort();
             localHost = chooseLocalAddress();
             running = true;
             final DatagramSocket listening = socket;
-            receiver = new Thread(() -> receiveLoop(listening), "norns-serialosc");
+            // O LuaHost chama start() no onCreate (thread de UI) e o Android lança
+            // NetworkOnMainThreadException, sem mensagem, em qualquer envio UDP ali. O primeiro
+            // anúncio (/serialosc/list e /serialosc/notify) sai da thread do receptor, nunca daqui.
+            receiver = new Thread(() -> {
+                refresh();
+                receiveLoop(listening);
+            }, "norns-serialosc");
             receiver.setDaemon(true);
             receiver.start();
         } catch (Exception error) {
             running = false;
             if (socket != null) socket.close();
             socket = null;
-            AppLog.e("serialosc: não foi possível iniciar UDP (" + error.getMessage() + ").");
+            AppLog.e("serialosc: não foi possível iniciar UDP (" + describe(error) + ").");
             return false;
         }
-        refresh();
         AppLog.i("serialosc: descoberta UDP ativa em " + localHost + ":" + localPort + ".");
         return true;
     }
@@ -108,7 +124,7 @@ final class MonomeSerialoscBridge {
             }
             return sent;
         } catch (Exception error) {
-            AppLog.e("serialosc discovery: " + error.getMessage());
+            AppLog.e("serialosc discovery: " + describe(error));
             return false;
         }
     }
@@ -125,7 +141,7 @@ final class MonomeSerialoscBridge {
             sendPacket(socket, data, InetAddress.getByName(device.host), device.port);
             return true;
         } catch (Exception error) {
-            AppLog.e("serialosc envio " + device.name + ": " + error.getMessage());
+            AppLog.e("serialosc envio " + device.name + ": " + describe(error));
             return false;
         }
     }
@@ -157,12 +173,12 @@ final class MonomeSerialoscBridge {
                 handleMessage(listening, (String) decoded[0], (Object[]) decoded[1],
                         packet.getAddress().getHostAddress(), packet.getPort());
             } catch (SocketException closed) {
-                if (running) AppLog.e("serialosc socket: " + closed.getMessage());
+                if (running) AppLog.e("serialosc socket: " + describe(closed));
                 break;
             } catch (IOException error) {
-                if (running) AppLog.e("serialosc receive: " + error.getMessage());
+                if (running) AppLog.e("serialosc receive: " + describe(error));
             } catch (RuntimeException error) {
-                if (running) AppLog.e("serialosc decode: " + error.getMessage());
+                if (running) AppLog.e("serialosc decode: " + describe(error));
             }
         }
     }
@@ -248,7 +264,7 @@ final class MonomeSerialoscBridge {
         try {
             callback.run();
         } catch (RuntimeException error) {
-            AppLog.e("serialosc callback " + action + ": " + error.getMessage());
+            AppLog.e("serialosc callback " + action + ": " + describe(error));
         }
     }
 
@@ -271,7 +287,7 @@ final class MonomeSerialoscBridge {
             // Preserve the device's saved prefix; /sys/info reports it back to us.
             sendControl(device, "/sys/info", localHost, Integer.valueOf(localPort));
         } catch (IOException error) {
-            AppLog.e("serialosc configuração " + name + ": " + error.getMessage());
+            AppLog.e("serialosc configuração " + name + ": " + describe(error));
         }
         if (added) {
             final Device registered = device;
@@ -301,6 +317,12 @@ final class MonomeSerialoscBridge {
         if (current == null || current.isClosed()) throw new IOException("socket fechado");
         byte[] data = OscBridge.encode(path, args);
         sendPacket(current, data, InetAddress.getByName(device.host), device.port);
+    }
+
+    /** Texto do erro para o log; o Android lança NetworkOnMainThreadException sem mensagem. */
+    private static String describe(Throwable error) {
+        String message = error.getMessage();
+        return message == null || message.isEmpty() ? error.getClass().getSimpleName() : message;
     }
 
     private static void sendPacket(DatagramSocket socket, byte[] data,
