@@ -25,6 +25,12 @@
 --
 -- after/cancel sao opcionais: sem eles Runtime:after devolve false e a engine segue sem o que dependia do tempo
 -- (hoje, so a pausa do Passersby).
+--
+-- Cada modulo devolve {synthdef, prefix, commands, defs, new, max_voices?, polls?}. `polls` lista as polls que a
+-- engine original registra com addPoll: {{"nome", valorNeutro}, ...}. O app nao recebe os valores que o sclang
+-- empurraria (SendReply), entao as polls existem so para o poll.set do script nao falhar: ficam inertes (nunca
+-- disparam) e valem o neutro. Elas aparecem em poll.list_names() desde a selecao da engine (o app chama o init()
+-- do script assim que a carga comeca, antes de a instancia subir) ate a engine ser liberada.
 
 local M = {}
 
@@ -287,6 +293,26 @@ end
 local Instance = {}
 Instance.__index = Instance
 
+-- Normaliza `spec.polls` ({{nome, valorNeutro}, ...}) em {{name =, value =}, ...}, na ordem do modulo. Devolve a
+-- lista (vazia se o modulo nao declara polls) ou nil, motivo. M.start valida a declaracao antes de subir a engine; a
+-- selecao da engine (M.attach) a usa para registrar as polls sem esperar a instancia.
+function M.poll_declarations(spec)
+  local polls, seen = {}, {}
+  local declared = type(spec) == "table" and spec.polls or nil
+  if declared == nil then return polls end
+  if type(declared) ~= "table" then return nil, "polls invalidas" end
+  for i = 1, #declared do
+    local item = declared[i]
+    local name = type(item) == "table" and item[1] or nil
+    if type(name) ~= "string" or name == "" or seen[name] or not finite(item[2]) then
+      return nil, "poll invalida na posicao " .. i
+    end
+    seen[name] = true
+    polls[i] = {name = name, value = item[2]}
+  end
+  return polls
+end
+
 -- Inicia a engine descrita por `spec` sobre o backend. Devolve a instancia ou nil, motivo.
 function M.start(spec, backend)
   local rt = M.runtime(backend)
@@ -305,6 +331,11 @@ function M.start(spec, backend)
       rt:close()
       return nil, "comando sem implementacao: " .. name
     end
+  end
+  local polls, why = M.poll_declarations(spec)  -- so valida: quem registra as polls e a selecao (M.attach)
+  if not polls then
+    rt:close()
+    return nil, why
   end
   return setmetatable({spec = spec, rt = rt, built = built, formats = index}, Instance)
 end
@@ -380,15 +411,19 @@ M.app_backend = app_backend
 
 -- Define no `engine` do boot.lua os ganchos que o ciclo de carga das engines nativas usa:
 --   engine._layer_has(nome)   a camada tem a engine?             (engine.load)
---   engine._layer_select()    escolhe a engine de engine.name    (engine_start_native)
+--   engine._layer_select()    escolhe a engine de engine.name    (engine_start_native); guarda engine._layer_polls
 --   engine._layer_start()     cria a instancia depois do /synced (engine_poll_native)
 --   engine._layer_discard()   libera a instancia                 (reset e fallback)
+-- As polls valem desde a selecao, nao desde a instancia: norns.script.run chama o init() do script logo depois de
+-- iniciar a carga (os comandos esperam na fila), e o init do Passersby ja faz poll.set(...):start(). O boot.lua as
+-- le de engine._layer_polls e as zera junto com engine._layer_spec (inicio da carga e engine._reset_native).
 -- Sem esta chamada os ganchos ficam nil e o boot.lua se comporta como antes. `timers` e o agendador do boot.lua
 -- ({add = sched_add, remove = sched_remove}); veja app_backend.
 function M.attach(engine, sc, host, timers)
   function engine._layer_has(name) return M.has(name) end
 
   function engine._layer_select()
+    engine._layer_polls = nil
     if not M.has(engine.name) then
       engine._layer_spec = nil
       return false
@@ -399,7 +434,14 @@ function M.attach(engine, sc, host, timers)
       engine._layer_spec = nil
       return false
     end
+    local polls, why = M.poll_declarations(spec)
+    if not polls then
+      host.log("Engine '" .. tostring(engine.name) .. "': " .. tostring(why), true)
+      engine._layer_spec = nil
+      return false
+    end
     engine._layer_spec = spec
+    engine._layer_polls = polls
     return true
   end
 

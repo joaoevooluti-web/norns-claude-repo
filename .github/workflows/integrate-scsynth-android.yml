@@ -338,6 +338,11 @@ jobs:
           fetch schollz/oooooo 67c29d3a3d8eb53e95fe47a20c00b954df2e0023 lib/musicutil.lua "$root/oooooo/lib/musicutil.lua"
           fetch schollz/oooooo 67c29d3a3d8eb53e95fe47a20c00b954df2e0023 lib/Engine_SimpleDelayKolor.sc "$root/oooooo/lib/Engine_SimpleDelayKolor.sc"
           fetch schollz/oooooo 67c29d3a3d8eb53e95fe47a20c00b954df2e0023 lib/Engine_SimpleDelay.sc "$root/oooooo/lib/Engine_SimpleDelay.sc"
+          mkdir -p "$root/passersby/lib"
+          passersby_repo="markwheeler/passersby"
+          passersby_commit="0869e1473774c0acbcdcac5920bd362145e07a8d"
+          fetch "$passersby_repo" "$passersby_commit" passersby.lua "$root/passersby/passersby.lua"
+          fetch "$passersby_repo" "$passersby_commit" lib/passersby_engine.lua "$root/passersby/lib/passersby_engine.lua"
 
       - name: Run unit tests and build debug APK
         if: github.event_name == 'push' || inputs.build_apk

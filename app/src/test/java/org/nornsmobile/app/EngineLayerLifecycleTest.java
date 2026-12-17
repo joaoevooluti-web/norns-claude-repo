@@ -40,7 +40,7 @@ public class EngineLayerLifecycleTest {
         return text.substring(start, end);
     }
 
-    private static Globals runtime() throws Exception {
+    static Globals runtime() throws Exception {
         final String boot = read("app/src/main/assets/lua/boot.lua");
         int scStart = boot.indexOf("local sc_reply_backlog = {}");
         int scEnd = boot.indexOf("\n-- ===================================================================== engine\n", scStart);
@@ -58,6 +58,9 @@ public class EngineLayerLifecycleTest {
         int listEnd = boot.indexOf("\n-- ===================================================================== stubs", listStart);
         int attachStart = boot.indexOf("-- Camada de engines em Lua (lib/nornsmobile_engines)", listEnd);
         int attachEnd = boot.indexOf("\nlocal function null_object(", attachStart);
+        // O modulo poll do boot.lua (polls do sistema e as que a engine carregada declara).
+        int pollModuleStart = boot.indexOf("poll = {available = true, _instances = {}}");
+        int pollModuleEnd = boot.indexOf("-- Physical Android keyboard mapped to the norns keyboard module.", pollModuleStart);
 
         final Globals g = JsePlatform.standardGlobals();
         final LuaTable loaded = g.get("package").get("loaded").checktable();
@@ -90,7 +93,8 @@ public class EngineLayerLifecycleTest {
                 + slice(boot, resetStart + 1, resetEnd, "engine._reset_native")
                 + slice(boot, resetEnd + 1, loadEnd, "engine.load")
                 + slice(boot, listStart + 1, listEnd, "engine.list_commands")
-                + slice(boot, attachStart, attachEnd, "attach");
+                + slice(boot, attachStart, attachEnd, "attach")
+                + slice(boot, pollModuleStart, pollModuleEnd, "poll module");
         g.load(chunk, "production-engine-layer-lifecycle.lua").call();
         return g;
     }
@@ -150,6 +154,71 @@ public class EngineLayerLifecycleTest {
                 + "assert(#osc == before + 1 and osc[#osc].path == '/c_set' and osc[#osc].args[2] == 5.5, osc_paths())\n"
                 + "assert(engine.stop(1) == true and osc[#osc].path == '/n_set')\n"
                 + "assert(engine.stopAll() == true and osc[#osc].path == '/n_set' and osc[#osc].args[2] == 'gate')");
+    }
+
+    @Test public void passersbyPollsExistFromTheSelectionOfTheEngineSoInitCanAskForThemWhileItLoads() throws Exception {
+        run("passersby-polls",
+                "assert(#poll.list_names() == 8)\n"
+                + "assert(poll.set('waveShapeMod') == nil, 'sem a engine nao ha poll da engine')\n"
+                + "assert(engine.load('Passersby', function() end) == true)\n"
+                // norns.script.run chama o init() do script logo depois de iniciar a carga: a instancia ainda nao existe
+                + "assert(engine._native_state == 'loading' and engine._layer_instance == nil)\n"
+                + "local names = poll.list_names()\n"
+                + "assert(#names == 16 and names[1] == 'amp_in_l' and names[9] == 'waveShapeMod' and names[16] == 'reverbMixMod',\n"
+                + "  table.concat(names, ','))\n"
+                + "local seen = {}\n"
+                + "local wave = poll.set('waveShapeMod', function(v) seen[#seen + 1] = v end)\n"
+                + "local peak = poll.set('peakMulMod', function(v) seen[#seen + 1] = 'peak=' .. v end)\n"
+                + "assert(wave ~= nil and peak ~= nil and wave:start() == true and peak:start() == true,\n"
+                + "  'poll.set durante a carga tem de devolver a poll')\n"
+                + "complete_load()\n"
+                + "assert(engine._native_state == 'native' and #poll.list_names() == 16, 'a instancia nascer nao muda o conjunto')\n"
+                + "advance(30)\n"
+                + "assert(#seen == 0, 'poll de evento: so a engine empurra valores, e o app nao recebe nenhum')\n"
+                + "assert(wave:update() == 0 and peak:update() == 1 and seen[1] == 0 and seen[2] == 'peak=1')\n"
+                + "assert(wave:stop() == true and peak:stop() == true)\n"
+                + "assert(poll.set('amp_in_l') ~= nil, 'as polls do sistema continuam')\n"
+                + "assert(poll.set('lfoToFreqMod') == nil, 'a engine original tambem nao tem essa')\n"
+                + "poll.clear_all()\n"
+                + "assert(#poll.list_names() == 16 and poll.set('decayMod') ~= nil, 'clear_all para as instancias, nao tira a engine')\n"
+                + "engine._reset_native()\n"
+                + "assert(#poll.list_names() == 8 and poll.set('waveShapeMod') == nil, 'liberar a engine tira as polls')\n"
+                + "assert(engine.load('MollyThePoly', function() end) == true)\n"
+                + "complete_load()\n"
+                + "assert(#poll.list_names() == 8, 'a MollyThePoly nao declara polls')");
+    }
+
+    @Test public void passersbyPollsFollowTheSelectionOfTheEngineNotTheOutcomeOfItsLoad() throws Exception {
+        run("passersby-polls-selection",
+                // o script e trocado antes do /synced (_norns.cleanup chama engine._reset_native): o reset tira as polls,
+                // e uma resposta atrasada da carga abandonada nao as traz de volta
+                "assert(engine.load('Passersby', function() end) == true and #poll.list_names() == 16)\n"
+                + "local stale_sync = sync_ids[#sync_ids]\n"
+                + "engine._reset_native()\n"
+                + "assert(#poll.list_names() == 8 and poll.set('waveShapeMod') == nil)\n"
+                + "replies[#replies + 1] = {address = '/done', command = '/d_recv'}\n"
+                + "replies[#replies + 1] = {address = '/synced', sync_id = stale_sync}\n"
+                + "tick()\n"
+                + "assert(#poll.list_names() == 8 and engine._layer_instance == nil, 'resposta velha nao ressuscita a engine')\n"
+                // o servidor nao responde ao /sync: a engine fica desativada, mas continua selecionada. O script ja esta
+                // rodando (o init vem antes), entao um poll.set tardio nao pode passar a devolver nil
+                + "assert(engine.load('Passersby', function() end) == true and #poll.list_names() == 16)\n"
+                + "tick()\n"
+                + "clock = clock + 6\n"
+                + "tick()\n"
+                + "assert(engine._native_state == 'unavailable' and engine._layer_instance == nil, engine._native_state)\n"
+                + "assert(#poll.list_names() == 16 and poll.set('peakMulMod') ~= nil)\n"
+                + "engine._reset_native()\n"
+                + "assert(#poll.list_names() == 8)\n"
+                // o SynthDef nao carrega: a engine nao sobe, e o init() do script tambem nao pode quebrar por falta de polls
+                + "synthdef_ok = false\n"
+                + "assert(engine.load('Passersby', function() end) == true)\n"
+                + "assert(engine._native_state == 'unavailable' and engine._layer_instance == nil)\n"
+                + "assert(#poll.list_names() == 16 and poll.set('decayMod') ~= nil)\n"
+                // trocar de engine troca o conjunto: as polls do Passersby nao vazam para a engine seguinte
+                + "synthdef_ok = true\n"
+                + "assert(engine.load('MollyThePoly', function() end) == true)\n"
+                + "assert(#poll.list_names() == 8 and poll.set('decayMod') == nil)");
     }
 
     @Test public void passersbyLoadsThroughTheProductionLifecycleAndItsPauseRunsOnTheHostScheduler() throws Exception {

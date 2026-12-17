@@ -306,6 +306,57 @@ public class EnginePassersbyTest {
         assertEquals("n_free:true:0:0:4", result);
     }
 
+    // ------------------------------------------------------------------------------------ polls
+
+    /** Nomes das polls que o Engine_Passersby.sc original registra, na ordem do alloc. */
+    private static java.util.List<String> originalPollNames() throws Exception {
+        java.util.List<String> names = new java.util.ArrayList<String>();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("addPoll\\(name: \"([A-Za-z0-9_]+)\"")
+                .matcher(read("tools/engine-lab/sources/passersby/lib/Engine_Passersby.sc"));
+        while (m.find()) names.add(m.group(1));
+        return names;
+    }
+
+    @Test public void declaresTheEightPollsOfTheOriginalEngineWithTheirNeutralValues() throws Exception {
+        java.util.List<String> original = originalPollNames();
+        assertEquals(8, original.size());
+        String text = lua("local out = {}\n"
+                + "for _, poll in ipairs(engines.poll_declarations(inst.spec)) do out[#out + 1] = poll.name .. '=' .. poll.value end\n"
+                + "return table.concat(out, ',')", "passersby-polls");
+        // As oito saidas de modulacao do lfos (a 0, a razao de frequencia, nao tem poll); peakMulMod e um multiplicador.
+        assertEquals("waveShapeMod=0,waveFoldsMod=0,fm1AmountMod=0,fm2AmountMod=0,attackMod=0,peakMulMod=1,"
+                + "decayMod=0,reverbMixMod=0", text);
+        assertEquals("as polls do port devem ser as do original, na ordem", String.join(",", original),
+                text.replaceAll("=[0-9.]+", ""));
+    }
+
+    @Test public void pollDeclarationsAreCopiesAndInvalidOnesKeepTheEngineFromStarting() throws Exception {
+        String result = lua("local list = engines.poll_declarations(inst.spec)\n"
+                + "list[1].value = 99\n"
+                + "list[#list + 1] = {name = 'extra', value = 1}\n"
+                + "local again = engines.poll_declarations(inst.spec)\n"
+                + "local function start_with(polls)\n"
+                + "  local spec = {}\n"
+                + "  for k, v in pairs(engines.find('Passersby')) do spec[k] = v end\n"
+                + "  spec.polls = polls\n"
+                + "  local started, why = engines.start(spec, recorder.new().backend)\n"
+                + "  return started and 'started' or why\n"
+                + "end\n"
+                + "return table.concat({\n"
+                + "  tostring(again[1].value) .. '/' .. #again,\n"
+                + "  start_with({{'ok', 0}}),\n"
+                + "  start_with({{'', 0}}),\n"
+                + "  start_with({{'dup', 0}, {'dup', 1}}),\n"
+                + "  start_with({{'nan', 0 / 0}}),\n"
+                + "  start_with({{'text', 'x'}}),\n"
+                + "  start_with({'solto'}),\n"
+                + "  tostring(select('#', engines.poll_declarations({}))) .. '/' .. #engines.poll_declarations({}),\n"
+                + "  select(2, engines.poll_declarations({polls = 5})),\n"
+                + "}, '|')", "passersby-poll-copy");
+        assertEquals("0/8|started|poll invalida na posicao 1|poll invalida na posicao 2|poll invalida na posicao 1"
+                + "|poll invalida na posicao 1|poll invalida na posicao 1|1/0|polls invalidas", result);
+    }
+
     // ------------------------------------------------------------------------------------ argumentos
 
     @Test public void integerCommandsTruncateAndFloatCommandsKeepTheirValue() throws Exception {

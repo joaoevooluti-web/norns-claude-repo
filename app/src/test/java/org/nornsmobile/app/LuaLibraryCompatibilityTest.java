@@ -27,7 +27,7 @@ public class LuaLibraryCompatibilityTest {
         final String[] names = {
                 "util", "controlspec", "tabutil", "formatters", "paramset",
                 "filters", "lattice", "lfo", "musicutil", "sequins", "ui",
-                "beatclock", "pattern_time", "voice"
+                "beatclock", "pattern_time", "voice", "graph", "envgraph"
         };
         final Map<String, String> sources = new LinkedHashMap<String, String>();
         for (String name : names) {

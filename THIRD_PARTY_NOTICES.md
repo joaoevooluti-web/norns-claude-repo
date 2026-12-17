@@ -23,6 +23,14 @@ The SuperCollider class definitions used by CI to compile `NornsStratum.scsyndef
 
 CI fetches the upstream Stratum Lua script and `Engine_Stratum.sc` from `mrmattallison/stratum` at commit `8c7ca83e0b4ff8f3b20f170a68d7b782cf98ba74` for syntax and command-contract tests. The upstream repository does not include a license file; these fixtures are fetched into the CI workspace only and are not bundled in the APK. Users must obtain and import the script under its upstream terms.
 
+## monome/norns Lua libraries (GPL-3.0)
+
+`app/src/main/assets/lua/lib/` bundles unmodified copies (byte for byte) of eleven libraries from `lua/lib/` of monome norns, https://github.com/monome/norns, at commit `227aa0442181e3eab3fc189ee6b5342648ce7300`: `ui`, `musicutil`, `lfo`, `voice`, `beatclock`, `lattice`, `sequins`, `pattern_time`, `filters`, `graph` and `envgraph`. Each file keeps its upstream header and author notes (`graph` and `envgraph` are by Mark Eats). The repository is licensed under the GNU General Public License version 3; the full text is in `tools/engine-lab/sources/norns/LICENSE.txt`. The corresponding source is that upstream revision. Builds that include these files must be redistributed in compliance with GPL-3.0 (license notice and corresponding source). The other files in that folder (`util`, `controlspec`, `paramset`, `formatters`, `tabutil`, `fileselect`, `cjson` and the `nornsmobile_*` modules) are this project's own implementations of the norns APIs.
+
+## Passersby compatibility fixtures
+
+CI fetches the upstream Passersby script (`passersby.lua` and `lib/passersby_engine.lua`) from `markwheeler/passersby` at commit `0869e1473774c0acbcdcac5920bd362145e07a8d` (GPL-3.0, the same revision as the Engine Lab source below) and runs it in the unit tests on top of the app's Lua runtime. These files are fetched into the CI workspace only and are not bundled in the APK; users import the script from upstream under its own terms.
+
 ## Engine Lab engines (norns community engines)
 
 `tools/engine-lab/sources/` holds unmodified copies of third-party SuperCollider engine sources, each with its upstream license file and a `SOURCE.txt` that pins the upstream commit (for `norns/` only the two files the project derives from: `LICENSE.txt` and `Engine_PolySub.sc`). CI (Engine Lab) uses them to compile SynthDefs and to record the OSC traffic the original engines produce. Glut and awake-rings (KarplusRings), whose repositories carry no license, are fetched in CI at a pinned commit and are not stored in this repository.

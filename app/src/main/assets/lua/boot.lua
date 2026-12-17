@@ -1824,6 +1824,7 @@ end
 local function engine_start_native(callback)
   local synthdef
   engine._layer_spec = nil
+  engine._layer_polls = nil
   if engine.name == "none" or engine.name == "None" then
     engine._native_state = "java"
     if type(callback) == "function" then
@@ -2092,6 +2093,7 @@ function engine._reset_native()
   engine_kolor_cleanup()
   if engine._layer_discard then engine._layer_discard() end
   engine._layer_spec = nil
+  engine._layer_polls = nil
   engine._registered_commands = nil
   if engine._native_node then sc_api.free(engine._native_node) end
   engine._native_node = nil
@@ -5739,10 +5741,45 @@ poll = {available = true, _instances = {}}
 poll._names = {"amp_in_l", "amp_in_r", "amp_out_l", "amp_out_r",
   "cpu_avg", "cpu_peak", "pitch_in_l", "pitch_in_r"}
 
+-- Polls da engine selecionada (engine._layer_polls = {{name =, value =}, ...}, o campo `polls` do modulo em
+-- lib/nornsmobile_engines), cada uma com o valor neutro. No norns elas sao polls de evento (periodic: false) que a
+-- engine alimenta por SendReply; o app nao recebe esses valores, entao ficam inertes: existem para que scripts que
+-- fazem poll.set(...):start() sem checar nil (o Passersby) iniciem, e nunca disparam. Elas valem enquanto a engine
+-- estiver selecionada (do inicio da carga ate engine._reset_native), nao so depois de a instancia subir: o app chama
+-- o init() do script logo que a carga comeca.
+local function engine_poll_list()
+  return type(engine) == "table" and engine._layer_polls or {}
+end
+
 function poll.list_names()
   local names = {}
   for i = 1, #poll._names do names[i] = poll._names[i] end
+  local declared = engine_poll_list()
+  for i = 1, #declared do names[#names + 1] = declared[i].name end
   return names
+end
+
+-- Instancia de uma poll da engine (nil se a engine selecionada nao a declara), com a interface das polls do sistema.
+local function engine_poll_instance(name, callback)
+  local engine_poll
+  local declared = engine_poll_list()
+  for i = 1, #declared do
+    if declared[i].name == name then engine_poll = declared[i]; break end
+  end
+  if not engine_poll then return nil end
+  local instance = {id = nil, name = name, time = 0.1, engine = true,
+    callback = type(callback) == "function" and callback or nil, _running = false}
+  function instance:update(fn)
+    if type(fn) == "function" then self.callback = fn end
+    local value = engine_poll.value
+    if type(self.callback) == "function" then safe(self.callback, value) end
+    return value
+  end
+  -- Poll de evento: so a engine empurra valores, entao nao ha laco periodico como nas polls do sistema.
+  function instance:start() self._running = true; return true end
+  function instance:stop() self._running = false; return true end
+  table.insert(poll._instances, instance)
+  return instance
 end
 
 function poll.set(name, callback)
@@ -5752,6 +5789,8 @@ function poll.set(name, callback)
     if poll._names[i] == name then poll_id = i; break end
   end
   if not poll_id then
+    local engine_instance = engine_poll_instance(name, callback)
+    if engine_instance then return engine_instance end
     host.log("poll.set: poll '" .. name .. "' não está disponível.", false)
     return nil
   end

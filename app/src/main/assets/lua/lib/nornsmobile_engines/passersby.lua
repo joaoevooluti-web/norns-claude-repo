@@ -18,7 +18,9 @@
 --     (waveShapeMod, waveFoldsMod, fm1AmountMod, fm2AmountMod, attackMod, peakMulMod, decayMod, reverbMixMod).
 --     O app so esvazia a fila de respostas do servidor (128 posicoes) durante cargas e nao decodifica
 --     /replyLfos, entao o SynthDef do app nao tem o SendReply (tools/engine-lab/patches/Engine_Passersby.sed):
---     o som e identico, mas essas polls nao existem aqui (o poll.set do script avisa e segue);
+--     o som e identico. O script faz poll.set(...):start() sem checar nil (um poll ausente derruba o init),
+--     entao as oito polls existem aqui, mas inertes: nunca disparam e valem o neutro da modulacao (0, e 1 na
+--     peakMulMod, um multiplicador). A tela do script nao mostra a modulacao do LFO nem do drift;
 --   * o Routine da pausa usa o agendador do app (Runtime:after), com cancelamento garantido: um noteOn que chega
 --     no mesmo ciclo em que o prazo vence nunca perde a nota para a pausa;
 --   * Synth.newPaused manda o s_new e o n_run 0 num bundle; aqui sao duas mensagens seguidas (a voz nasce com
@@ -29,6 +31,13 @@ return function(lib)
   local DEFS = {lfos = "passersby_lfos", voice = "passersby_synthVoice", reverb = "passersby_reverb"}
   local NUM_LFO_DESTS = 9
   local MAX_DECAY = 8  -- teto do parametro decay (o `maxDecay` do SynthDef) e base da pausa
+
+  -- Polls da engine original (this.addPoll, periodic: false), na ordem em que o alloc as registra, com o valor
+  -- neutro de cada modulacao (as saidas 1 a 8 do \lfos; a 0, a razao de frequencia, nao tem poll). Veja o cabecalho.
+  local POLLS = {
+    {"waveShapeMod", 0}, {"waveFoldsMod", 0}, {"fm1AmountMod", 0}, {"fm2AmountMod", 0},
+    {"attackMod", 0}, {"peakMulMod", 1}, {"decayMod", 0}, {"reverbMixMod", 0},
+  }
 
   -- Parametros da voz: o comando tem o nome do controle do SynthDef synthVoice.
   local VOICE_PARAMS = {
@@ -172,6 +181,7 @@ return function(lib)
     prefix = "passersby",
     commands = commands,
     defs = DEFS,
+    polls = POLLS,
     new = new,
   }
 end
