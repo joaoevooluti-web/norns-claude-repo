@@ -585,6 +585,13 @@ end
 
 function ParamSet:lookup_param(id)
   local idx = id ~= nil and self.lookup[id] or nil
+  -- Como no norns, um grupo ou separador criado só com o texto também atende por ele: params:hide("nome").
+  if idx == nil and type(id) == "string" then
+    for i = 1, self.count do
+      local p = self.params[i]
+      if p.name == id and (p.t == ParamSet.tGROUP or p.t == ParamSet.tSEPARATOR) then return p end
+    end
+  end
   if idx == nil then
     if type(id) == "number" and self.params[id] then return self.params[id] end
     local message = "params: parâmetro desconhecido '" .. tostring(id) .. "'"

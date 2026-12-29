@@ -158,6 +158,27 @@ local function strip_bom(src)
   return src
 end
 
+-- O LuaJ do app não carrega a biblioteca debug. Bibliotecas como a nb descobrem a própria pasta com
+-- debug.getinfo(1).source; aqui ele devolve o arquivo que está sendo carregado (require, include ou o script).
+_norns = _norns or {}
+_norns.chunks = {}
+function _norns.run_chunk(path, fn, ...)
+  local stack = _norns.chunks
+  local depth = #stack
+  stack[depth + 1] = path
+  local ok, ret = pcall(fn, ...)
+  while #stack > depth do stack[#stack] = nil end
+  if not ok then error(ret, 0) end
+  return ret
+end
+debug = debug or {
+  getinfo = function()
+    local path = _norns.chunks[#_norns.chunks] or ""
+    return {source = "@" .. path, short_src = path, currentline = -1}
+  end,
+  traceback = function(message) return tostring(message or "") end,
+}
+
 local function find_module(name)
   local rel = name
   if not string.find(rel, "/", 1, true) then rel = (string.gsub(rel, "%.", "/")) end
@@ -179,6 +200,8 @@ local function find_module(name)
   -- Bibliotecas compartilhadas instaladas em dust/code/lib e módulos na raiz de dust/code.
   cands[#cands + 1] = _path.code .. "lib/" .. rel .. ".lua"
   cands[#cands + 1] = _path.code .. rel .. ".lua"
+  -- require(_path.code .. "pasta/lib/x") também vale, como no norns.
+  if string.sub(rel, 1, 1) == "/" then cands = {rel .. ".lua"} end
   for i = 1, #cands do
     local s = host.read_file(cands[i])
     if s then return strip_bom(s), "@" .. cands[i] end
@@ -196,7 +219,7 @@ function require(name)
   -- Cache provisionally to support circular requires, but roll back if the
   -- module throws so a later require can retry instead of returning true.
   loaded[name] = true
-  local ok, ret = pcall(fn, name)
+  local ok, ret = pcall(_norns.run_chunk, string.sub(chunk, 2), fn, name)
   if not ok then
     loaded[name] = nil
     error(ret, 2)
@@ -214,13 +237,14 @@ function include(file)
   local rel = (string.gsub(file, "%.lua$", ""))
   local st = norns.state
   local cands = {st.path .. rel .. ".lua", st.path .. "lib/" .. rel .. ".lua", _path.code .. rel .. ".lua"}
+  if string.sub(rel, 1, 1) == "/" then cands = {rel .. ".lua"} end
   for i = 1, #cands do
     local s = host.read_file(cands[i])
     if s then
       if included[cands[i]] ~= nil then return included[cands[i]] end
       local fn, err = load(strip_bom(s), "@" .. cands[i])
       if not fn then error(err, 2) end
-      local ret = fn()
+      local ret = _norns.run_chunk(cands[i], fn)
       included[cands[i]] = (ret == nil) and true or ret
       return included[cands[i]]
     end
@@ -652,10 +676,12 @@ function metro.new(id)
   if not id or id ~= math.floor(id) or id < 1 or id > metro.num_metros then
     return nil
   end
-  return setmetatable({
+  local m = setmetatable({
     id = id, time = 1, count = -1, init_stage = 1,
     stage = 1, is_running = false, gen = 0, event = nil
   }, Metro)
+  m.props = m  -- no norns os campos (id, time, ...) ficam em metro.props
+  return m
 end
 
 local function metro_arm(m)
@@ -730,6 +756,7 @@ end
 
 function metro.init(arg, time, count)
   local m = setmetatable({time = 1, count = -1, init_stage = 1, stage = 1, is_running = false, gen = 0}, Metro)
+  m.props = m
   if type(arg) == "table" then
     m.event = arg.event
     if arg.time ~= nil then m.time = arg.time end
@@ -781,6 +808,18 @@ local midi_pulse_intervals = {}
 local midi_sync_waiters = {}
 local resume_clock
 
+-- Estado que o norns mantém e alguns scripts leem ou escrevem direto.
+if norns and norns.state then norns.state.clock = {tempo = tempo, source = 1} end
+-- Não há Ableton Link no app: a API existe para o script não parar, só o tempo tem efeito.
+clock.link = {
+  set_tempo = function(bpm) if clock.internal then clock.internal.set_tempo(bpm) end end,
+  get_tempo = function() return tempo end,
+  get_number_of_peers = function() return 0 end,
+  set_quantum = function() end,
+  set_start_stop_sync = function() end,
+  start = function() end,
+  stop = function() end,
+}
 function clock.get_tempo() return tempo end
 function clock.get_beat_sec() return 60 / tempo end
 function clock.get_beats()
@@ -797,6 +836,7 @@ local function set_tempo(bpm)
   ref_beat = clock.get_beats()
   ref_time = host.now()
   tempo = bpm
+  if norns and norns.state and norns.state.clock then norns.state.clock.tempo = bpm end
   if clock.tempo_change_handler then safe(clock.tempo_change_handler, bpm) end
 end
 
@@ -6242,11 +6282,31 @@ local function add_system_params()
   local p = params:add_number("clock_tempo", "tempo", 1, 300, tempo)
   p.system = true
   p.action = function(v) set_tempo(v) end
+  -- Os demais ids do grupo CLOCK do norns. Scripts leem ou escrevem neles; sem crow/Link não fazem nada,
+  -- por isso ficam escondidos.
+  local hidden = {
+    params:add_trigger("clock_reset", "reset"),
+    params:add_number("link_quantum", "link quantum", 1, 32, 4),
+    params:add_option("link_start_stop_sync", "link start/stop sync", {"no", "yes"}, 1),
+    params:add_option("clock_crow_out", "crow out", {"off", "output 1", "output 2", "output 3", "output 4"}, 1),
+    params:add_number("clock_crow_out_div", "crow out div", 1, 32, 4),
+    params:add_number("clock_crow_in_div", "crow in div", 1, 32, 4),
+  }
+  for port = 1, 16 do
+    hidden[#hidden + 1] = params:add_option("clock_midi_out_" .. port, "midi out " .. port, {"off", "on"}, 1)
+  end
+  for i = 1, #hidden do
+    hidden[i].system = true
+    hidden[i].hidden = true
+  end
 end
 add_system_params()
 
 -- ===================================================================== entradas chamadas pelo Java
 _norns = _norns or {}
+
+-- Usado por scripts que salvam a própria tela; o app ainda não grava PNG (export_screenshot é inerte).
+function _norns.screen_export_png(path) return screen.export_screenshot(path) end
 
 function _norns.tick()
   in_tick = true
@@ -6407,7 +6467,8 @@ function _norns.load_script(path)
     host.log(tostring(err), true)
     return false
   end
-  local ok, e = pcall(fn)
+  local run_chunk = _norns.run_chunk
+  local ok, e = pcall(run_chunk and function() return run_chunk(path, fn) end or fn)
   if not ok then
     host.log(tostring(e), true)
     return false
@@ -6608,25 +6669,16 @@ norns.script.run = function()
     if _norns._run_generation ~= generation then return end
     if softcut and softcut._start_native then softcut._start_native() end
   end)
-  local function param_total() return (type(params) == "table" and type(params.count) == "number" and type(params.params) == "table") and params.count or 0 end
-  local system_param_count = param_total()
   if type(init) == "function" and not safe(init) then
     _norns.cleanup()
     return false
   end
-  -- Como na norns, aplica as ações dos parâmetros criados pelo script após o init
-  -- (ex.: circles monta a escala somente na ação de "root note"/"scale mode").
-  if param_total() > system_param_count then
-    for i = system_param_count + 1, param_total() do
-      local prm = params.params[i]
-      if prm and prm.t ~= paramset.tTRIGGER and prm.t ~= paramset.tSEPARATOR and prm.t ~= paramset.tGROUP then
-        if not (prm.t == paramset.tBINARY and prm.behavior == "trigger" and prm.value == 0) and prm.bang then safe(function() prm:bang() end) end
-      end
-    end
-  end
-  if type(redraw) == "function" and not safe(redraw) then
-    _norns.cleanup()
-    return false
+  -- Como na norns, o app não aplica as ações dos parâmetros por conta própria: o script chama params:bang() ou
+  -- params:default(). Um erro no redraw() só vai para o log. O primeiro redraw roda numa corrotina porque há
+  -- scripts que chamam clock.sleep() nele (animação de abertura).
+  if type(redraw) == "function" then
+    local first_redraw = redraw
+    if type(clock) == "table" and clock.run then clock.run(function() safe(first_redraw) end) else safe(first_redraw) end
   end
   host.params_changed()
   return true
@@ -6681,6 +6733,26 @@ norns.script.metadata = function(filename)
     end
   end
   return meta
+end
+
+-- ===================================================================== módulos do core via require
+-- No norns, require "audio" ou require "core/audio" devolve a própria tabela global (lua/core está no path).
+-- O LuaJ também registra em package.loaded as bibliotecas originais (luajava, os, io): sem a troca abaixo,
+-- require "os" ou require "luajava" contornaria as restrições aplicadas aos globais.
+do
+  local modules = {
+    audio = audio, clock = clock, controlspec = controlspec, crow = crow, grid = grid, arc = arc,
+    hid = hid, keyboard = keyboard, metro = metro, midi = midi, osc = osc, poll = poll,
+    screen = screen, softcut = softcut, paramset = paramset,
+  }
+  for name, value in pairs(modules) do
+    package.loaded["core/" .. name] = value
+    if package.loaded[name] == nil then package.loaded[name] = value end
+  end
+  package.loaded.os = os
+  package.loaded.io = io
+  package.loaded.luajava = nil
+  package.loaded.package = nil
 end
 
 return true
