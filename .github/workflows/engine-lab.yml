@@ -111,7 +111,7 @@ jobs:
         run: python3 tools/engine-lab/analyze.py report app/src/main/assets/scsynth/plugins | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Dump OSC traces (para o port em Lua; o download de artefatos é bloqueado no desenvolvimento)
         run: |
-          for e in Engine_MollyThePoly Engine_PolySub Engine_Passersby; do
+          for e in Engine_MollyThePoly Engine_PolySub Engine_Passersby Engine_Sawed; do
             f="report/$e/osc.log"
             [ -f "$f" ] || continue
             echo "### TRACE_BEGIN $e lines=$(wc -l < "$f")"

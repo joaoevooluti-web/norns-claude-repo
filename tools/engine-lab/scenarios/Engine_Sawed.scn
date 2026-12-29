@@ -1,0 +1,34 @@
+# Sawed (melocoi/_awed): os comandos de parametro so guardam o valor; cada hz cria um synth que se libera sozinho.
+# O envelope longo mantem as vozes vivas durante o cenario inteiro.
+
+scenario padrao
+hz 440
+
+scenario como_o_script
+atk 2.0
+rel 3.0
+sus 4.0
+rqmin 0.01
+rqmax 0.02
+freq 110.0
+cfmin 800.0
+cfmax 808.0
+driftStart -0.5
+driftSpeed 0.2
+detune 0.1
+detRte 0.5
+amp 0.8
+hz 1.0
+
+scenario resto
+c1 2.0
+c2 -2.0
+c3 -3.0
+fMult 2.0
+pan 0.3
+driftSpread 0.6
+wrap 1.0
+deviate 50.0
+freq 220.0
+hz 1.0
+hz 1.0

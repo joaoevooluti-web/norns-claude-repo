@@ -143,7 +143,8 @@ def export(report_dir, out_dir, pairs, verify_dir=None):
             status = 1
             continue
         blob, summary = merge(defs, prefix)
-        file_name = re.sub(r"^Engine_", "", engine_class) + ".scsyndef"
+        # "Port": classe do laboratorio escrita para o app (tools/engine-lab/ports); o arquivo leva o nome da engine.
+        file_name = re.sub(r"^Engine_|Port$", "", engine_class) + ".scsyndef"
         with open(os.path.join(out_dir, file_name), "wb") as fh:
             fh.write(blob)
         with open(os.path.join(out_dir, file_name[:-len(".scsyndef")] + ".defs.json"), "w") as fh:
