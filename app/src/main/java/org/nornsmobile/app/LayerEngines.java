@@ -17,7 +17,10 @@ final class LayerEngines {
     static final List<String> NAMES = Collections.unmodifiableList(Arrays.asList(
             "MollyThePoly",
             "PolySub",
-            "Passersby"));
+            "Passersby",
+            "Pixelbangs",
+            "Sawed",
+            "TimeRhythm"));
 
     private LayerEngines() {}
 

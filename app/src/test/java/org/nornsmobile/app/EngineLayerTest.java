@@ -58,6 +58,11 @@ public class EngineLayerTest {
         return g.load("return engines.find(engine_name)." + field, "spec-field.lua").call().tojstring();
     }
 
+    /** Engines sem traço dourado (o original não se deixa comparar passo a passo): testadas por comportamento. */
+    private static boolean hasGolden(String engine) throws Exception {
+        return !"true".equals(specField(runtime(), engine, "no_golden"));
+    }
+
     private static String defsPath(Globals g, String engine) {
         return "app/src/main/assets/scsynth/synthdefs/" + specField(g, engine, "synthdef");
     }
@@ -102,6 +107,7 @@ public class EngineLayerTest {
 
     @Test public void everyEngineProducesTheSameOscAsItsSclangOriginal() throws Exception {
         for (String engine : engineNames()) {
+            if (!hasGolden(engine)) continue;
             Globals g = runtime();
             g.set("engine_name", engine);
             g.set("scenario", read(scenarioPath(engine)));
@@ -118,6 +124,7 @@ public class EngineLayerTest {
 
     @Test public void everyGoldenTraceWasRecordedFromTheCurrentScenarioFile() throws Exception {
         for (String engine : engineNames()) {
+            if (!hasGolden(engine)) continue;
             Globals g = runtime();
             g.set("golden_text", read(goldenPath(engine)));
             String digest = g.load("return cjson.decode(golden_text).scenario_sha256", "digest.lua").call().tojstring();
@@ -128,6 +135,7 @@ public class EngineLayerTest {
 
     @Test public void everyEngineOnlyUsesControlsThatItsBundledSynthDefsHave() throws Exception {
         for (String engine : engineNames()) {
+            if (!hasGolden(engine)) continue;
             Globals g = runtime();
             g.set("engine_name", engine);
             g.set("scenario", read(scenarioPath(engine)));
@@ -299,5 +307,82 @@ public class EngineLayerTest {
                 + "return tostring(inst) .. ':' .. tostring(why ~= nil)",
                 "start-fails.lua").call();
         assertEquals("nil:true", result.tojstring());
+    }
+
+    // ------------------------------------------------------------------------------------ engines sem dourado
+
+    @Test public void onlyPixelbangsAndTimeRhythmGoWithoutAGoldenTrace() throws Exception {
+        java.util.List<String> without = new java.util.ArrayList<String>();
+        for (String engine : engineNames()) if (!hasGolden(engine)) without.add(engine);
+        assertEquals(java.util.Arrays.asList("Pixelbangs", "TimeRhythm"), without);
+    }
+
+    @Test public void enginesWithoutAGoldenTraceOnlyUseControlsTheirSynthDefsHave() throws Exception {
+        for (String engine : engineNames()) {
+            if (hasGolden(engine)) continue;
+            Globals g = runtime();
+            g.set("engine_name", engine);
+            g.set("defs", defsTable(defsPath(g, engine)));
+            LuaValue result = g.load(
+                    "local rec = recorder.new()\n"
+                    + "local spec = engines.find(engine_name)\n"
+                    + "local inst = assert(engines.start(spec, rec.backend))\n"
+                    + "local function play()\n"
+                    + "  for i = 1, #spec.commands do\n"
+                    + "    local name, format = spec.commands[i][1], spec.commands[i][2]\n"
+                    + "    local args = {}\n"
+                    + "    for k = 1, #format do args[k] = (string.sub(format, k, k) == 's') and 'sinfb' or 1 end\n"
+                    + "    assert(inst:call(name, args), name)\n"
+                    + "  end\n"
+                    + "end\n"
+                    + "play()\n"
+                    + "if spec.defs.klangexp then\n"
+                    + "  for i = 1, 8 do inst:call('algoIndex', {i}); inst:call('hz', {220}) end\n"
+                    + "end\n"
+                    + "return table.concat(recorder.check_controls(rec, defs), '; ')",
+                    "controls-" + engine + ".lua").call();
+            assertEquals(engine, "", result.tojstring());
+        }
+    }
+
+    private static final String START_PIXELBANGS = ""
+            + "local rec = recorder.new()\n"
+            + "local inst = assert(engines.start(engines.find('Pixelbangs'), rec.backend))\n"
+            + "local function last() return rec.events[#rec.events] end\n";
+
+    @Test public void pixelbangsPlaysANewSynthPerNoteWithTheChosenAlgorithm() throws Exception {
+        LuaValue result = runtime().load(START_PIXELBANGS
+                + "inst:call('algoName', {'sinfb'}); inst:call('amp', {0.3}); inst:call('hz', {440})\n"
+                + "local e = last()\n"
+                + "return e[1] .. ' ' .. e[2] .. ' ' .. e[6].hz1 .. ' ' .. e[6].amp",
+                "pixelbangs-note.lua").call();
+        assertEquals("s_new pixelbangs_sinfb 440.0 0.3", result.tojstring().replace("440 ", "440.0 "));
+    }
+
+    @Test public void pixelbangsStealsTheOldestVoiceAtTheLimitAndCanIgnoreInstead() throws Exception {
+        LuaValue result = runtime().load(START_PIXELBANGS
+                + "inst:call('maxVoices', {2})\n"
+                + "inst:call('hz', {100}); local first = last()[3]\n"
+                + "inst:call('hz', {200}); inst:call('hz', {300})\n"
+                + "local stolen\n"
+                + "for i = 1, #rec.events do local e = rec.events[i]; if e[1] == 'n_set' and e[3].gate == 0 then stolen = e[2] end end\n"
+                + "inst:call('stealMode', {3})\n"
+                + "local before = #rec.events\n"
+                + "inst:call('hz', {400})\n"
+                + "return tostring(stolen == first) .. ':' .. (#rec.events - before)",
+                "pixelbangs-steal.lua").call();
+        assertEquals("true:0", result.tojstring());
+    }
+
+    @Test public void timeRhythmStartsOneSynthAndOnlySetsIt() throws Exception {
+        LuaValue result = runtime().load(
+                "local rec = recorder.new()\n"
+                + "local inst = assert(engines.start(engines.find('TimeRhythm'), rec.backend))\n"
+                + "local synth = rec.events[#rec.events]\n"
+                + "inst:call('hz1', {3}); inst:call('amp', {0.5})\n"
+                + "local a, b = rec.events[#rec.events - 1], rec.events[#rec.events]\n"
+                + "return synth[2] .. ' ' .. tostring(a[2] == synth[3]) .. ' ' .. a[3].hz1 .. ' ' .. b[3].amp",
+                "timerhythm.lua").call();
+        assertEquals("timerhythm_synth true 3 0.5", result.tojstring().replace("3.0 ", "3 "));
     }
 }

@@ -2100,3 +2100,11 @@ A branch `migration/reconcile-jo1ngf-2026-11-12` do repositório colaborador con
 - **Limitação conhecida.** A modulação do LFO e da deriva não aparece nos mostradores da tela do Passersby (as polls ficam no valor neutro); o som é o mesmo. Valores reais exigiriam `/c_getn` → `/c_setn`, com decodificação no Java e despacho pela fila de respostas compartilhada (`sc_reply_backlog`): fica como trabalho futuro.
 - **Verificação local:** 625 testes passando (uma JVM por classe e todas numa JVM, nas duas ordens); 23 classes só compilam na CI.
 - Pendente: tocar o Passersby no S10 (som, CPU, tela) e conferir `mobile_selftest` com a engine nativa.
+
+## Scripts que nao abriam e mais tres engines (2026-12-29)
+
+- **Scripts que nao abriam** (commit `6327091`): faltavam bibliotecas do core (`listselect`, `textentry`, `er`, `filtergraph`, `reflection`, `timeline` etc.), `norns.state.clock`, parametros CLOCK e o formato de `tab.save` do norns.
+- **Engines novas na camada:** `Sawed` (_awed; comparada com o traco do sclang), `Pixelbangs` (pixels) e `TimeRhythm` (time-rhythm), as duas ultimas testadas por comportamento (`no_golden`).
+- **Sem engine ainda:** BandSaw (flora; o host nao manda controles em array), Bline_Synth (plugins RLPFD/SawDPW), Autumn (fall; Decimator), Terrarium (plugin JUCE proprio), ash (Ack/Glut), thorns (nb).
+- **Pendente:** ouvir no S10 (som e CPU).
+

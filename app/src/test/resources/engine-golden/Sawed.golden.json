@@ -1,0 +1,38 @@
+{
+ "engine": "Sawed",
+ "prefix": "sawed",
+ "scenario": "Engine_Sawed.scn",
+ "scenario_sha256": "37b070860ede8f79ddea9d049a7e7d0a2dd318fbf9d56ff64678a04fe75f208e",
+ "bus_controls": ["out"],
+ "load": [
+
+ ],
+ "steps": [
+  {"events":[["s_new","Sawed","n2",0,"n1",{"amp":1,"atk":5,"c1":3,"c2":-3,"c3":3,"cfmax":101,"cfmin":100,"detRte":0.25,"detune":0.02,"deviate":100,"driftSpeed":0.125,"driftSpread":0.3,"driftStart":0,"fMult":1,"freq":200,"pan":0,"rel":8,"rqmax":0.009,"rqmin":0.005,"sus":0,"wrap":0}]],"line":"hz 440"},
+  {"events":[],"line":"atk 2.0"},
+  {"events":[],"line":"rel 3.0"},
+  {"events":[],"line":"sus 4.0"},
+  {"events":[],"line":"rqmin 0.01"},
+  {"events":[],"line":"rqmax 0.02"},
+  {"events":[],"line":"freq 110.0"},
+  {"events":[],"line":"cfmin 800.0"},
+  {"events":[],"line":"cfmax 808.0"},
+  {"events":[],"line":"driftStart -0.5"},
+  {"events":[],"line":"driftSpeed 0.2"},
+  {"events":[],"line":"detune 0.1"},
+  {"events":[],"line":"detRte 0.5"},
+  {"events":[],"line":"amp 0.8"},
+  {"events":[["s_new","Sawed","n3",0,"n1",{"amp":0.80000001192093,"atk":2.0,"c1":3,"c2":-3,"c3":3,"cfmax":808.0,"cfmin":800.0,"detRte":0.5,"detune":0.10000000149012,"deviate":100,"driftSpeed":0.20000000298023,"driftSpread":0.3,"driftStart":-0.5,"fMult":1,"freq":110.0,"pan":0,"rel":3.0,"rqmax":0.019999999552965,"rqmin":0.0099999997764826,"sus":4.0,"wrap":0}]],"line":"hz 1.0"},
+  {"events":[],"line":"c1 2.0"},
+  {"events":[],"line":"c2 -2.0"},
+  {"events":[],"line":"c3 -3.0"},
+  {"events":[],"line":"fMult 2.0"},
+  {"events":[],"line":"pan 0.3"},
+  {"events":[],"line":"driftSpread 0.6"},
+  {"events":[],"line":"wrap 1.0"},
+  {"events":[],"line":"deviate 50.0"},
+  {"events":[],"line":"freq 220.0"},
+  {"events":[["s_new","Sawed","n4",0,"n1",{"amp":0.80000001192093,"atk":2.0,"c1":2.0,"c2":-2.0,"c3":-3.0,"cfmax":808.0,"cfmin":800.0,"detRte":0.5,"detune":0.10000000149012,"deviate":50.0,"driftSpeed":0.20000000298023,"driftSpread":0.60000002384186,"driftStart":-0.5,"fMult":2.0,"freq":220.0,"pan":0.30000001192093,"rel":3.0,"rqmax":0.019999999552965,"rqmin":0.0099999997764826,"sus":4.0,"wrap":1.0}]],"line":"hz 1.0"},
+  {"events":[["s_new","Sawed","n5",0,"n1",{"amp":0.80000001192093,"atk":2.0,"c1":2.0,"c2":-2.0,"c3":-3.0,"cfmax":808.0,"cfmin":800.0,"detRte":0.5,"detune":0.10000000149012,"deviate":50.0,"driftSpeed":0.20000000298023,"driftSpread":0.60000002384186,"driftStart":-0.5,"fMult":2.0,"freq":220.0,"pan":0.30000001192093,"rel":3.0,"rqmax":0.019999999552965,"rqmin":0.0099999997764826,"sus":4.0,"wrap":1.0}]],"line":"hz 1.0"}
+ ]
+}

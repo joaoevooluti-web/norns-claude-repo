@@ -42,6 +42,9 @@ M.MODULES = {
   MollyThePoly = "nornsmobile_engines/molly",
   PolySub = "nornsmobile_engines/polysub",
   Passersby = "nornsmobile_engines/passersby",
+  Pixelbangs = "nornsmobile_engines/pixelbangs",
+  Sawed = "nornsmobile_engines/sawed",
+  TimeRhythm = "nornsmobile_engines/timerhythm",
 }
 
 -- O servidor tem 1024 canais de audio e 16384 de controle. Os buses privados do Softcut ficam em 3..31;

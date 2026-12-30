@@ -161,6 +161,10 @@ def convert(osc_lines, scenario_lines, engine, prefix, bus_controls):
             continue
         if line.startswith("### SCENARIO "):
             section, current = "scenario", None
+            if not root_seen:
+                # A engine nao cria nada na carga: os synths vao para o grupo padrao (1), o "grupo raiz" dela.
+                norm.node(1)
+                root_seen = True
             continue
         if line.startswith("### SCENARIOS_DONE"):
             break

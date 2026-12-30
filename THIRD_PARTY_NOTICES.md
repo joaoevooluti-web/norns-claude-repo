@@ -48,3 +48,15 @@ CI fetches the upstream Passersby script (`passersby.lua` and `lib/passersby_eng
 ### Passersby (GPL-3.0)
 
 `app/src/main/assets/scsynth/synthdefs/Passersby.scsyndef` (the three SynthDefs of `Engine_Passersby.sc` compiled by sclang and renamed with the `passersby_` prefix by `tools/engine-lab/export_synthdefs.py`) and `app/src/main/assets/lua/lib/nornsmobile_engines/passersby.lua` (a Lua port of the engine's control logic) are derived from Passersby v1.2.0 by Mark Eats, https://github.com/markwheeler/passersby at commit `0869e1473774c0acbcdcac5920bd362145e07a8d`, licensed under the GNU General Public License version 3. The full text is in `tools/engine-lab/sources/passersby/LICENSE.md`. The SynthDefs are compiled from that source with one change, kept in `tools/engine-lab/patches/Engine_Passersby.sed`: the `SendReply.kr` call of the `\lfos` SynthDef (modulation values for the script's UI polls) is removed. The corresponding source is that upstream revision together with the patch, the files above and the tools in `tools/engine-lab/`. Builds that include these files must be redistributed in compliance with GPL-3.0 (license notice and corresponding source).
+
+### Sawed (MIT)
+
+`app/src/main/assets/scsynth/synthdefs/Sawed.scsyndef` and `app/src/main/assets/lua/lib/nornsmobile_engines/sawed.lua` are derived from `Engine_Sawed.sc` of melocoi's `_awed` script at commit `5ad85d90cca4422c25c1449b0a1692d9a8a09ecd`. License (MIT) and source are in `tools/engine-lab/sources/awed/`.
+
+### Pixelbangs (MIT; thebangs is public domain)
+
+`app/src/main/assets/scsynth/synthdefs/Pixelbangs.scsyndef`, `app/src/main/assets/lua/lib/nornsmobile_engines/pixelbangs.lua` and `tools/engine-lab/ports/pixelbangs/` are derived from the Pixelbangs engine of distropolis/pixels at commit `eb211ede0ee531c216ca5ded9ab62b7aa03d26ec` (MIT, Copyright (c) 2020 Arman Bohn; full text in `tools/engine-lab/sources/pixels/LICENSE`), itself derived from catfact's `thebangs` (Unlicense; `tools/engine-lab/sources/thebangs/LICENSE`).
+
+### TimeRhythm (no upstream license)
+
+`app/src/main/assets/scsynth/synthdefs/TimeRhythm.scsyndef`, `app/src/main/assets/lua/lib/nornsmobile_engines/timerhythm.lua` and `tools/engine-lab/ports/timerhythm/` reimplement `Engine_TimeRhythm.sc` of emanuelep/time-rhythm at commit `7e60c4efd0c9522484f7cdcb0b244f05f6ad101a` (two lagged pulse oscillators). That repository has no license file, so no redistribution permission has been granted: ask the author or remove these files before distributing builds beyond personal testing.
